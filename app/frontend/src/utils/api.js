@@ -1209,3 +1209,15 @@ export async function addImagesToRecipe(recipeId, files) {
   if (!res.ok) throw new Error(data.detail || 'Failed to add images');
   return data;
 }
+
+// Household projects; errors remain visible to the caller.
+export async function projectRequest(path = '', method = 'GET', body) {
+  const response = await fetch(`${API_BASE}/projects${path}`, {
+    method, headers: { 'Content-Type': 'application/json' },
+    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(data.detail || 'Project request failed');
+  return data;
+}
+export const fetchProjects = () => projectRequest();

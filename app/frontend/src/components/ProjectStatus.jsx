@@ -22,6 +22,7 @@ import {
 } from '../utils/api';
 import FeedbackModal from './FeedbackModal';
 import './ProjectStatus.css';
+import { projectDate, projectLocalInput as isoToLocalInput, projectInputToIso as localInputToIso } from '../utils/projectTime.mjs';
 
 function formatDuration(seconds, t) {
   if (seconds < 60) return `< 1${t('minutes')}`;
@@ -38,7 +39,7 @@ function formatDuration(seconds, t) {
 function formatDateTime(iso, lang) {
   if (!iso) return '—';
   // Compact format: "9 Mar, 06:29" — saves significant horizontal space
-  return new Date(iso).toLocaleString(getLanguageLocale(lang), {
+  return projectDate(iso).toLocaleString(getLanguageLocale(lang), {
     day: 'numeric', month: 'short',
     hour: '2-digit', minute: '2-digit',
   });
@@ -47,22 +48,8 @@ function formatDateTime(iso, lang) {
 function totalSeconds(sessions) {
   return sessions.reduce((sum, s) => {
     if (!s.finished_at) return sum;
-    return sum + (new Date(s.finished_at) - new Date(s.started_at)) / 1000;
+    return sum + (projectDate(s.finished_at) - projectDate(s.started_at)) / 1000;
   }, 0);
-}
-
-function isoToLocalInput(iso) {
-  if (!iso) return '';
-  if (!/[zZ]|[+-]\d\d:\d\d$/.test(iso)) return iso.slice(0, 16);
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return '';
-  const local = new Date(date.getTime() - date.getTimezoneOffset() * 60000);
-  return local.toISOString().slice(0, 16);
-}
-
-function localInputToIso(value) {
-  if (!value) return '';
-  return value.length === 16 ? `${value}:00` : value;
 }
 
 // ── Yarn Pill — small display of name + colour ───────────────────────────────
@@ -481,7 +468,10 @@ export default function ProjectStatus({ recipe, onUpdated, enableExternalControl
   };
 
   // Finish button clicked → find the active session ID, show feedback modal first
+  const ambiguousProject = !recipe.selected_project_id && sessions.filter(s => !s.finished_at && (isAdmin || s.user_id === user?.id)).length > 1;
   const handleFinish = () => {
+    if (ambiguousProject) return;
+    if (!activeSession || (!isAdmin && activeSession.user_id !== user?.id)) return;
     setPendingFinishSessionId(activeSession?.id || null);
     setFeedbackMode('submit');
   };
@@ -646,12 +636,13 @@ export default function ProjectStatus({ recipe, onUpdated, enableExternalControl
             <Play size={15} /> {t('startProject')}
           </button>
         ) : (
-          <button className="ps-btn ps-btn--finish" onClick={handleFinish} disabled={loading}>
+          <button className="ps-btn ps-btn--finish" onClick={handleFinish} disabled={loading || ambiguousProject || (!isAdmin && activeSession?.user_id !== user?.id)}>
             <CheckCircle size={15} /> {t('finishProject')}
           </button>
         )}
       </div>
 
+      {ambiguousProject && <p>{t('projectChooseProject')}</p>}
       {/* ── Active session yarn + start time ──────────────────────── */}
       {status === 'active' && (
         <div className="ps-active-info">
@@ -699,7 +690,7 @@ export default function ProjectStatus({ recipe, onUpdated, enableExternalControl
         <div className="ps-history">
           {sessions.map((s, i) => {
             const dur = s.finished_at
-              ? (new Date(s.finished_at) - new Date(s.started_at)) / 1000
+              ? (projectDate(s.finished_at) - projectDate(s.started_at)) / 1000
               : null;
             return (
               <div
@@ -718,6 +709,7 @@ export default function ProjectStatus({ recipe, onUpdated, enableExternalControl
                   )}
                   <button
                     className="ps-session-settings"
+                    disabled={!isAdmin && s.user_id !== user?.id}
                     onClick={e => { e.stopPropagation(); setEditingSession(s); }}
                     title={t('editProjectSession')}
                     aria-label={t('editProjectSession')}

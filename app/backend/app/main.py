@@ -7,6 +7,7 @@ from app.service_registry import wire_services
 from app.admin.routes import router as admin_router
 from app.ai.routes import router as ai_router
 from app.ai.chatgpt_routes import router as chatgpt_router
+from app.projects import router as projects_router
 from app.auth.routes import router as auth_router
 from app.core.routes import router as core_router
 from app.inventory.routes import router as inventory_router
@@ -43,6 +44,7 @@ def create_app() -> FastAPI:
     app.middleware("http")(security.redact_request_url_for_logs)
     app.middleware("http")(security.csrf_cookie_guard)
 
+    app.include_router(projects_router)
     app.include_router(auth_router)
     app.include_router(admin_router)
     app.include_router(core_router)

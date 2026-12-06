@@ -16,12 +16,19 @@ import RecipeReader, { RecipeTextEditor } from '../components/RecipeReader';
 import TaxonomyField from '../components/TaxonomyManager';
 import { getLanguageLocale } from '../utils/translations';
 import './RecipeViewer.css';
+import { projectDate } from '../utils/projectTime.mjs';
 
-export default function RecipeViewer({ recipeId, initialViewMode = 'original', onBack, onDeleted, onTextJobQueued }) {
+export default function RecipeViewer({ recipeId, selectedProjectId, projectBar, backLabel, initialViewMode = 'original', onBack, onDeleted, onTextJobQueued }) {
   const { t, language, user, theme } = useApp();
   const initialResume = readViewerResume(user, recipeId);
   const initialState = normalizeViewerResume(initialResume, initialViewMode);
-  const [recipe, setRecipe]         = useState(null);
+  const [rawRecipe, setRecipe] = useState(null);
+  const selectedSession = rawRecipe?.sessions?.find(s => s.id === selectedProjectId);
+  const recipe = selectedSession ? { ...rawRecipe, selected_project_id: selectedProjectId,
+    project_status: selectedSession.finished_at ? 'finished' : 'active',
+    active_session_id: selectedSession.id, active_started_at: selectedSession.started_at,
+    active_username: selectedSession.username,
+  } : selectedProjectId && rawRecipe ? { ...rawRecipe, selected_project_id: selectedProjectId, project_status: 'none', active_session_id: null, active_started_at: null } : rawRecipe;
   const [loading, setLoading]       = useState(true);
   const [error, setError]           = useState(null);
   const [imageIndex, setImageIndex] = useState(() => initialState.imageIndex);
@@ -813,7 +820,7 @@ export default function RecipeViewer({ recipeId, initialViewMode = 'original', o
 
   const formatStartedDate = (iso) => {
     if (!iso) return '';
-    const date = new Date(iso);
+    const date = projectDate(iso);
     if (Number.isNaN(date.getTime())) return '';
     return date.toLocaleString(getLanguageLocale(language), {
       day: 'numeric',
@@ -875,9 +882,10 @@ export default function RecipeViewer({ recipeId, initialViewMode = 'original', o
 
   return (
     <div className={`viewer ${viewMode === 'review' ? 'viewer--review-mode' : ''} ${viewMode === 'review' && reviewSession?.exists ? 'viewer--review-active' : ''} ${mobileImageEditing ? 'viewer--mobile-editing' : ''} ${mobileImagesVisible ? 'viewer--mobile-images-visible' : ''} ${mobilePanel ? 'viewer--mobile-panel-open' : ''} ${toolOpen ? 'viewer--tool-open' : ''} ${desktopInfoOpen ? '' : 'viewer--info-collapsed'}`}>
+      {projectBar}
       <div className="viewer-topbar">
         <button className="viewer-back" onClick={onBack}>
-          <ArrowLeft size={20} /><span>{t('backToLibrary')}</span>
+          <ArrowLeft size={20} /><span>{backLabel || t('backToLibrary')}</span>
         </button>
         <div className="viewer-topbar-right">
           {isRecipeStarted && (
@@ -1257,7 +1265,7 @@ export default function RecipeViewer({ recipeId, initialViewMode = 'original', o
               recipeId={recipeId}
               thumbCacheBust={thumbCacheBust}
               thumbSet={thumbSet}
-              onUpdated={setRecipe}
+              onUpdated={updated => { setRecipe(updated); fetchRecipe(recipeId).then(setRecipe).catch(() => {}); }}
             />
           </div>{/* end sidebar-content */}
         </aside>
@@ -1348,7 +1356,7 @@ export default function RecipeViewer({ recipeId, initialViewMode = 'original', o
       {!toolOpen && mobilePanel !== 'info' && (
         <ProjectStatus
           recipe={recipe}
-          onUpdated={setRecipe}
+          onUpdated={updated => { setRecipe(updated); fetchRecipe(recipeId).then(setRecipe).catch(() => {}); }}
           enableExternalControls
           controlsOnly
         />
@@ -1377,7 +1385,7 @@ export default function RecipeViewer({ recipeId, initialViewMode = 'original', o
               recipeId={recipeId}
               thumbCacheBust={thumbCacheBust}
               thumbSet={thumbSet}
-              onUpdated={setRecipe}
+              onUpdated={updated => { setRecipe(updated); fetchRecipe(recipeId).then(setRecipe).catch(() => {}); }}
               showCover={false}
               enableExternalProjectControls
             />

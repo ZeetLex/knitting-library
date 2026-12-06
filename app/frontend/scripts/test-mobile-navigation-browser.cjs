@@ -83,7 +83,7 @@ let browser;
       await page.waitForFunction(theme => document.documentElement.dataset.theme === theme && document.querySelector('.surface-view[data-user="QA"]'), theme);
       for (const width of [320, 390, 768, 844]) {
         await page.setViewportSize({ width, height: width > 768 ? 430 : 844 });
-        for (const [index, view, selected] of [[0, 'home', 0], [1, 'recipes', 1], [2, 'inventory', 3]]) {
+        for (const [index, view, selected] of [[0, 'home', 0], [1, 'recipes', 1], [2, 'projects', 2], [3, 'inventory', 3]]) {
           await main.nth(index).click();
           await page.locator(`.surface-view[data-view="${view}"]`).waitFor();
           await verify(selected);
@@ -98,7 +98,7 @@ let browser;
   await page.setViewportSize({ width: 390, height: 844 });
   for (const [index, view] of [[0, 'stats'], [1, 'help'], [2, 'settings']]) {
     await main.last().click();
-    await page.locator('.app-menu-item').nth(index).click();
+    await page.locator('.app-menu-item').nth(index + 1).click();
     await page.locator(`.surface-view[data-view="${view}"]`).waitFor();
     await verify(4);
   }
@@ -127,7 +127,8 @@ let browser;
     await page.locator(`.surface-view[data-action="${action}"]`).waitFor();
     await page.locator('.add-menu').waitFor({ state: 'detached' });
   }
-  await nav.locator('.mobile-nav-main-split-btn--tools').click();
+  await main.last().click();
+  await page.locator('.app-menu-item').first().click();
   await nav.waitFor({ state: 'detached' });
   await page.locator('.surface-tools-close').click();
   await nav.waitFor();

@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  BarChart2, BookOpen, Boxes, ChevronDown, ChevronLeft, ChevronRight, ChevronUp,
+  FolderOpen, BarChart2, BookOpen, Boxes, ChevronDown, ChevronLeft, ChevronRight, ChevronUp,
   CheckCircle2, CircleHelp, Github, Home, Images, Import, Menu, MoreHorizontal, PackagePlus, PauseCircle, Play, Plus, Settings, Wrench, X,
 } from 'lucide-react';
 import { useApp } from '../utils/AppContext';
@@ -56,7 +56,7 @@ function AddActionMenu({ open, variant, onClose, onImportRecipe, onAddYarn, onAd
   );
 }
 
-function AppMenu({ open, onClose, onNavigate, onAdd }) {
+function AppMenu({ open, onClose, onNavigate, onAdd, onOpenTools }) {
   const { t, logout } = useApp();
 
   if (!open) return null;
@@ -77,6 +77,7 @@ function AppMenu({ open, onClose, onNavigate, onAdd }) {
           </button>
         </div>
         <div className="app-menu-items">
+          <button className="app-menu-item" onClick={() => { onClose(); onOpenTools(); }}><Wrench size={18} /><span>{t('toolNavLabel')}</span></button>
           <button className="app-menu-create" onClick={() => { onClose(); onAdd(); }}>
             <Plus size={18} /><span>{t('navAddSomething')}</span>
           </button>
@@ -327,16 +328,11 @@ function MobileNav({
         <BookOpen size={21} />
         <span>{t('navLibraryShort')}</span>
       </button>
-      <div className="mobile-nav-main-split">
-        <button
-          className="mobile-nav-main-split-btn mobile-nav-main-split-btn--tools"
-          onClick={onOpenTools}
-          aria-label={t('toolbarTitleGlobal')}
-        >
-          <Wrench size={19} />
-          <span>{t('navToolsShort')}</span>
-        </button>
-      </div>
+      <button className={`mobile-nav-item-main ${activeView === 'projects' ? 'active' : ''}`}
+        onClick={() => onNavigate('projects')} aria-label={t('projectsTitle')}
+        aria-current={activeView === 'projects' ? 'page' : undefined}>
+        <FolderOpen size={21} /><span>{t('projectsTitle')}</span>
+      </button>
       <button
         className={`mobile-nav-item-main ${activeView === 'inventory' || activeView === 'yarnDatabase' ? 'active' : ''}`}
         onClick={() => onNavigate('inventory')}
@@ -359,6 +355,7 @@ function DesktopSidebar({ activeView, collapsed, latestRelease, onToggleCollapse
   const primary = [
     { key: 'home', icon: <Home size={19} />, label: t('navHome') },
     { key: 'recipes', icon: <BookOpen size={19} />, label: t('tabRecipes') },
+    { key: 'projects', icon: <FolderOpen size={19} />, label: t('projectsTitle') },
     { key: 'inventory', icon: <Boxes size={19} />, label: t('tabInventory') },
   ];
   const secondary = [
@@ -595,7 +592,7 @@ export default function AppShell({
         onAddYarn={onAddYarn}
         onAddTool={onAddTool}
       />
-      <AppMenu open={menuOpen} onClose={() => setMenuOpen(false)} onNavigate={onNavigate} onAdd={() => setAddOpen(true)} />
+      <AppMenu open={menuOpen} onClose={() => setMenuOpen(false)} onNavigate={onNavigate} onAdd={() => setAddOpen(true)} onOpenTools={onOpenTools} />
     </div>
   );
 }

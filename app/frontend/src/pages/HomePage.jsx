@@ -8,6 +8,8 @@ import { fetchRecipes, fetchStats, thumbnailUrl } from '../utils/api';
 import { getLanguageLocale } from '../utils/translations';
 import AppBrand from '../components/AppBrand';
 import './HomePage.css';
+import { ProjectCard } from './ProjectsPage';
+import { fetchProjects } from '../utils/api';
 
 function fmtDate(iso, language) {
   if (!iso) return '';
@@ -88,8 +90,8 @@ function MobileLatestRelease({ release }) {
   );
 }
 
-function HomeProjectPanel({ panelKey, panel, loading, onOpenRecipe, onNavigate, onAddRecipe, onShuffle, t }) {
-  const action = panelKey === 'active' ? () => onNavigate('recipes') : panelKey === 'discover' ? onShuffle : onAddRecipe;
+function HomeProjectPanel({ onOpenProject, panelKey, panel, loading, onOpenRecipe, onNavigate, onAddRecipe, onShuffle, t }) {
+  const action = panelKey === 'active' ? () => onNavigate('projects') : panelKey === 'discover' ? onShuffle : onAddRecipe;
   const actionLabel = panelKey === 'active' ? t('homeBrowseRecipes') : panelKey === 'discover' ? t('homeShuffle') : t('addRecipe');
 
   return (
@@ -110,7 +112,9 @@ function HomeProjectPanel({ panelKey, panel, loading, onOpenRecipe, onNavigate, 
         {loading ? (
           Array.from({ length: 3 }).map((_, i) => <div key={i} className="home-card-skeleton skeleton" />)
         ) : panel.items.length > 0 ? (
-          panel.items.slice(0, 6).map(recipe => (
+          panel.items.slice(0, 6).map(recipe => recipe.started_at ? (
+            <ProjectCard key={recipe.id} project={recipe} onOpen={onOpenProject} onDetails={p => onOpenProject({ ...p, recipe: null })} />
+          ) : (
             <MiniRecipeCard
               key={recipe.id}
               recipe={recipe}
@@ -130,7 +134,7 @@ function HomeProjectPanel({ panelKey, panel, loading, onOpenRecipe, onNavigate, 
   );
 }
 
-export default function HomePage({ onOpenRecipe, onNavigate, onAddRecipe, latestRelease, workQueueDock }) {
+export default function HomePage({ onOpenProject, onOpenRecipe, onNavigate, onAddRecipe, latestRelease, workQueueDock }) {
   const { t } = useApp();
   const [stats, setStats] = useState(null);
   const [active, setActive] = useState([]);
@@ -143,16 +147,17 @@ export default function HomePage({ onOpenRecipe, onNavigate, onAddRecipe, latest
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const [statsData, activeData, finishedData, recipesData] = await Promise.all([
+      const [statsData, activeData, recipesData] = await Promise.all([
         fetchStats().catch(() => null),
-        fetchRecipes({ status: 'active', project_scope: 'global', per_page: 12 }).catch(() => ({ recipes: [] })),
-        fetchRecipes({ status: 'finished', project_scope: 'global', per_page: 12 }).catch(() => ({ recipes: [] })),
+        fetchProjects(),
         fetchRecipes({ per_page: 80 }).catch(() => ({ recipes: [] })),
       ]);
       setStats(statsData);
-      setActive(activeData.recipes || []);
-      setFinished(finishedData.recipes || []);
+      setActive(activeData.projects.filter(p => !p.finished_at));
+      setFinished(activeData.projects.filter(p => p.finished_at));
       setRandomPool(recipesData.recipes || []);
+    } catch (error) {
+      console.error(error);
     } finally {
       setLoading(false);
     }
@@ -263,6 +268,7 @@ export default function HomePage({ onOpenRecipe, onNavigate, onAddRecipe, latest
               key={key}
               panelKey={key}
               panel={projectPanel}
+              onOpenProject={onOpenProject}
               loading={loading}
               onOpenRecipe={onOpenRecipe}
               onNavigate={onNavigate}

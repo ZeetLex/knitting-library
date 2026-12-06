@@ -174,12 +174,14 @@ def get_navigation_progress(current_user: dict = Depends(get_current_user)):
 
 
 def save_navigation_progress(data: dict = Body(default={}), current_user: dict = Depends(get_current_user)):
-    allowed_views = {"home", "recipes", "inventory", "yarnDatabase", "settings", "stats", "help"}
+    allowed_views = {"projects", "home", "recipes", "inventory", "yarnDatabase", "settings", "stats", "help"}
     active_view = str(data.get("activeView") or data.get("active_view") or "home")
     if active_view not in allowed_views:
         active_view = "home"
     payload = {
         "activeView": active_view,
+        "projectId": str(data.get("projectId") or "")[:160],
+        "returnView": str(data.get("returnView") or "recipes")[:40],
         "recipeId": str(data.get("recipeId") or "")[:160],
         "initialViewMode": str(data.get("initialViewMode") or data.get("initial_view_mode") or "original")[:40],
         "yarnId": str(data.get("yarnId") or "")[:160],

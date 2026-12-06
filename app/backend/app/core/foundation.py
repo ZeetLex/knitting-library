@@ -1243,6 +1243,9 @@ def init_db():
         # Give all existing sessions a 30-day expiry from now
         exp = (datetime.utcnow() + timedelta(days=SESSION_LIFETIME_DAYS)).isoformat()
         conn.execute("ALTER TABLE sessions ADD COLUMN expires_at TEXT NOT NULL DEFAULT ?", (exp,))
+    from app.db.projects import migrate_projects
+    migrate_projects(conn)
+
     # Purge already-expired sessions on startup
     conn.execute("DELETE FROM sessions WHERE expires_at != '' AND expires_at < ?",
                  (datetime.utcnow().isoformat(),))

@@ -166,7 +166,7 @@ def _get_recipe_full(recipe_id: str, conn, current_user: Optional[dict] = None, 
     recipe["preferred_source"] = "pdf" if recipe["has_pdf"] else ("images" if recipe["has_images"] else recipe["file_type"])
     owner_sql, owner_params = _project_owner_filter(current_user, "ps", project_scope)
     sessions = conn.execute(
-        """SELECT ps.id, ps.user_id, ps.username, ps.started_at, ps.finished_at, ps.yarn_id, ps.yarn_colour_id,
+        """SELECT ps.id, ps.name, ps.user_id, ps.username, ps.started_at, ps.finished_at, ps.yarn_id, ps.yarn_colour_id,
                   y.name as yarn_name, yc.name as yarn_colour
            FROM project_sessions ps
            LEFT JOIN yarns y        ON ps.yarn_id=y.id
@@ -537,7 +537,7 @@ def list_recipes(
 
 def get_recipe(recipe_id: str, current_user: dict = Depends(get_current_user)):
     conn   = get_db()
-    recipe = _get_recipe_full(recipe_id, conn, current_user)
+    recipe = _get_recipe_full(recipe_id, conn, current_user, "global")
     conn.close()
     if not recipe:
         raise HTTPException(status_code=404, detail="Recipe not found")
@@ -880,8 +880,9 @@ def delete_recipe(recipe_id: str, current_user: dict = Depends(get_current_user)
         raise HTTPException(status_code=404, detail="Recipe not found")
     conn.execute("DELETE FROM recipe_categories WHERE recipe_id=?", (recipe_id,))
     conn.execute("DELETE FROM recipe_tags       WHERE recipe_id=?", (recipe_id,))
-    conn.execute("DELETE FROM project_feedback  WHERE recipe_id=?", (recipe_id,))
-    conn.execute("DELETE FROM project_sessions  WHERE recipe_id=?", (recipe_id,))
+    conn.execute("UPDATE project_feedback SET recipe_id=NULL WHERE recipe_id=?", (recipe_id,))
+    conn.execute("UPDATE project_sessions SET recipe_id=NULL WHERE recipe_id=?", (recipe_id,))
+    conn.execute("UPDATE inventory_log SET recipe_id=NULL WHERE recipe_id=?", (recipe_id,))
     conn.execute("DELETE FROM annotations       WHERE recipe_id=?", (recipe_id,))
     conn.execute("DELETE FROM recipe_viewer_progress WHERE recipe_id=?", (recipe_id,))
     conn.execute("DELETE FROM recipe_knitting_tools WHERE recipe_id=?", (recipe_id,))
@@ -1009,11 +1010,6 @@ def start_project(recipe_id: str, body: dict = Body(default={}), current_user: d
     if not recipe_row:
         conn.close()
         raise HTTPException(status_code=404, detail="Recipe not found")
-    active_check_sql = "SELECT id FROM project_sessions WHERE recipe_id=? AND finished_at IS NULL AND user_id=?"
-    active_check_params = [recipe_id, current_user["id"]]
-    if conn.execute(active_check_sql, tuple(active_check_params)).fetchone():
-        conn.close()
-        raise HTTPException(status_code=400, detail="Project already active")
     session_id = str(uuid.uuid4())
     now        = datetime.utcnow().isoformat()
     conn.execute(
@@ -1028,6 +1024,11 @@ def start_project(recipe_id: str, body: dict = Body(default={}), current_user: d
             body.get("yarn_colour_id") or None,
         )
     )
+    conn.execute("UPDATE project_sessions SET name=? WHERE id=?", (recipe_row["title"], session_id))
+    if body.get("yarn_id"):
+        conn.execute("""INSERT INTO project_yarns SELECT ?,0,y.id,?,y.name,COALESCE(c.name,'')
+            FROM yarns y LEFT JOIN yarn_colours c ON c.id=? WHERE y.id=?""",
+            (session_id, body.get("yarn_colour_id") or None, body.get("yarn_colour_id"), body["yarn_id"]))
     inv_id      = body.get("inventory_item_id") or None
     skeins_used = int(body.get("skeins_used") or 0)
     if inv_id and skeins_used > 0:
@@ -1073,8 +1074,11 @@ def finish_project(recipe_id: str, data: dict = Body(default={}), current_user: 
     if not current_user.get("is_admin"):
         active_sql += " AND ps.user_id=?"
         active_params.append(current_user["id"])
-    active_sql += " ORDER BY ps.started_at DESC LIMIT 1"
-    active = conn.execute(active_sql, tuple(active_params)).fetchone()
+    matches = conn.execute(active_sql, tuple(active_params)).fetchall()
+    if len(matches) > 1:
+        conn.close()
+        raise HTTPException(status_code=400, detail="Select a project to finish")
+    active = matches[0] if matches else None
     if not active:
         conn.close()
         raise HTTPException(status_code=400, detail="No active session")
@@ -1180,10 +1184,13 @@ def update_project_session(recipe_id: str, session_id: str, data: dict = Body(de
             "SELECT id FROM yarn_colours WHERE id=? AND yarn_id=?", (yarn_colour_id, yarn_id)
         ).fetchone():
             raise HTTPException(status_code=400, detail="Yarn colour not found")
-        conn.execute(
-            "UPDATE project_sessions SET started_at=?, yarn_id=?, yarn_colour_id=? WHERE id=?",
-            (started_at, yarn_id, yarn_colour_id, session_id),
-        )
+        from app.projects import project_write
+        existing_yarns = [dict(r) for r in conn.execute("SELECT yarn_id,yarn_colour_id,name,colour FROM project_yarns WHERE project_id=? ORDER BY position", (session_id,))]
+        first = []
+        if yarn_id:
+            first = [{"yarn_id": yarn_id, "yarn_colour_id": yarn_colour_id}]
+        yarns = existing_yarns if (yarn_id == sess["yarn_id"] and yarn_colour_id == sess["yarn_colour_id"]) else first + existing_yarns[1:]
+        project_write(conn, session_id, {"started_at": started_at, "yarns": yarns}, current_user)
         _log_user_action(
             conn,
             current_user,
@@ -1203,12 +1210,6 @@ def reopen_project_session(recipe_id: str, session_id: str, current_user: dict =
     conn = get_db()
     try:
         sess = _get_editable_project_session(conn, recipe_id, session_id, current_user)
-        active = conn.execute(
-            "SELECT id FROM project_sessions WHERE recipe_id=? AND user_id=? AND finished_at IS NULL AND id!=?",
-            (recipe_id, sess["user_id"], session_id),
-        ).fetchone()
-        if active:
-            raise HTTPException(status_code=400, detail="User already has an active session for this recipe")
         conn.execute("UPDATE project_sessions SET finished_at=NULL WHERE id=?", (session_id,))
         _log_user_action(
             conn,
@@ -1230,6 +1231,7 @@ def delete_project_session(recipe_id: str, session_id: str, current_user: dict =
     try:
         sess = _get_editable_project_session(conn, recipe_id, session_id, current_user)
         conn.execute("DELETE FROM project_feedback WHERE recipe_id=? AND session_id=?", (recipe_id, session_id))
+        conn.execute("UPDATE inventory_log SET session_id=NULL WHERE session_id=?", (session_id,))
         conn.execute("DELETE FROM project_sessions WHERE recipe_id=? AND id=?", (recipe_id, session_id))
         _log_user_action(
             conn,
@@ -1252,6 +1254,7 @@ def clear_sessions(recipe_id: str, current_user: dict = Depends(get_current_user
         conn.close()
         raise HTTPException(status_code=404, detail="Recipe not found")
     if current_user.get("is_admin"):
+        conn.execute("UPDATE inventory_log SET session_id=NULL WHERE session_id IN (SELECT id FROM project_sessions WHERE recipe_id=?)", (recipe_id,))
         conn.execute("DELETE FROM project_feedback WHERE recipe_id=?", (recipe_id,))
         conn.execute("DELETE FROM project_sessions  WHERE recipe_id=?", (recipe_id,))
     else:
@@ -1262,6 +1265,7 @@ def clear_sessions(recipe_id: str, current_user: dict = Depends(get_current_user
             ).fetchall()
         ]
         if session_ids:
+            conn.execute("UPDATE inventory_log SET session_id=NULL WHERE session_id IN (SELECT id FROM project_sessions WHERE recipe_id=? AND user_id=?)", (recipe_id, current_user["id"]))
             placeholders = ",".join("?" * len(session_ids))
             conn.execute(
                 f"DELETE FROM project_feedback WHERE recipe_id=? AND session_id IN ({placeholders})",
