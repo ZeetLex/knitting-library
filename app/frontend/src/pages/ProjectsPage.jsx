@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { ArrowLeft, BookOpen, CalendarDays, CheckCircle2, Clock3, FolderOpen, Plus, Trash2 } from 'lucide-react';
+import { ArrowLeft, BookOpen, CalendarDays, CheckCircle2, Clock3, FolderOpen, Grid2X2, LayoutGrid, Plus, Square, Trash2 } from 'lucide-react';
 import { useApp } from '../utils/AppContext';
 import { getLanguageLocale } from '../utils/translations';
 import { fetchProjects, projectRequest, fetchYarns, thumbnailUrl } from '../utils/api';
@@ -107,6 +107,15 @@ export default function ProjectsPage({ projectId, onSelect, onOpenRecipe, initia
   const [projects, setProjects] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const viewStorageKey = `knitting_projects_card_size_${user.id}`;
+  const [cardSize, setCardSize] = useState(() => {
+    try { const saved = localStorage.getItem(viewStorageKey); if (['small', 'medium', 'large'].includes(saved)) return saved; } catch {}
+    return window.innerWidth < 641 ? 'large' : 'small';
+  });
+  const changeCardSize = size => {
+    setCardSize(size);
+    try { localStorage.setItem(viewStorageKey, size); } catch {}
+  };
   const storageKey = `knitting_projects_filters_${user.id}`;
   const [filters, setFilters] = useState(() => { try { return JSON.parse(sessionStorage.getItem(storageKey)) || { status: 'active', owner: '', search: '' }; } catch { return { status: 'active', owner: '', search: '' }; } });
   const load = () => { setLoading(true); setError(''); fetchProjects().then(data => setProjects(data.projects)).catch(e => setError(e.message)).finally(() => setLoading(false)); };
@@ -150,6 +159,13 @@ export default function ProjectsPage({ projectId, onSelect, onOpenRecipe, initia
               .filter(([id]) => id).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
           </select>
         </>}
+        viewOptions={[
+          { key: 'small', label: t('gridSmall'), icon: <Grid2X2 size={18} /> },
+          { key: 'medium', label: t('gridMedium'), icon: <LayoutGrid size={18} /> },
+          { key: 'large', label: t('gridLarge'), icon: <Square size={18} /> },
+        ]}
+        viewValue={cardSize}
+        onViewChange={changeCardSize}
         compactSearch
       />
       <div className="projects-counts" aria-live="polite">
@@ -157,7 +173,7 @@ export default function ProjectsPage({ projectId, onSelect, onOpenRecipe, initia
         <span><strong>{matching.filter(project => project.finished_at).length}</strong> {t('projectFinished')}</span>
       </div>
       {error && <p className="project-error" role="alert">{error} <button onClick={load}>{t('projectRetry')}</button></p>}
-      {loading ? <p role="status">{t('loading')}</p> : !visible.length && !error ? <div className="projects-empty"><FolderOpen size={40} /><h2>{t('projectEmpty')}</h2><p>{t('projectEmptyHint')}</p><button onClick={() => onSelect('new')}>{t('projectNew')}</button></div> : <div className="projects-grid">{visible.map(p => <ProjectCard key={p.id} project={p} onOpen={open} onOpenRecipe={project => onOpenRecipe(project, true)} />)}</div>}
+      {loading ? <p role="status">{t('loading')}</p> : !visible.length && !error ? <div className="projects-empty"><FolderOpen size={40} /><h2>{t('projectEmpty')}</h2><p>{t('projectEmptyHint')}</p><button onClick={() => onSelect('new')}>{t('projectNew')}</button></div> : <div className={`projects-grid projects-grid--${cardSize}`}>{visible.map(p => <ProjectCard key={p.id} project={p} onOpen={open} onOpenRecipe={project => onOpenRecipe(project, true)} />)}</div>}
     </>}
   </div>;
 }

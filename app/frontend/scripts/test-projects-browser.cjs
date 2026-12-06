@@ -67,6 +67,16 @@ let browser, page;
   await page.reload();
   await page.waitForFunction(() => document.querySelector('.kt-panel--embedded .kt-counter-number')?.textContent === '2');
   assert.equal(await page.locator('.kt-panel--embedded .kt-counter-number').textContent(), '2');
+  await page.locator('.project-tools-toggle').click();
+  assert(await page.locator('.project-workspace-tools').isHidden());
+  assert.equal(await page.locator('.project-tools-toggle').getAttribute('aria-expanded'), 'false');
+  assert.equal((await api(`/projects/${saved.id}/knitting-tools`)).data.currentRow, 2);
+  await page.reload();
+  await page.getByRole('button', { name: 'Show tools', exact: true }).waitFor();
+  assert(await page.locator('.project-workspace-tools').isHidden());
+  await page.screenshot({ path: path.join(output, 'projects-tools-hidden.png'), fullPage: true, animations: 'disabled' });
+  await page.locator('.project-tools-toggle').click();
+  await page.waitForFunction(() => document.querySelector('.kt-panel--embedded .kt-counter-number')?.textContent === '2');
   await page.screenshot({ path: path.join(output, 'projects-desktop-overview.png'), fullPage: true, animations: 'disabled' });
   // Attach a new image recipe through the real upload/editor workflow.
   const image = await page.evaluate(() => {
@@ -161,12 +171,28 @@ let browser, page;
       assert(await nav.locator('.mobile-nav-item-main').evaluateAll(buttons => buttons.every(b => b.getBoundingClientRect().width >= 44 && b.getBoundingClientRect().height >= 44)));
       if (width === 390) await page.screenshot({ path: path.join(output, 'projects-mobile.png'), fullPage: true, animations: 'disabled' });
     }
+    for (const [size, label, columns] of [['small', 'Small', 3], ['medium', 'Medium', 2], ['large', 'Large', 1]]) {
+      await page.locator('.collection-view-switcher').getByRole('button', { name: label, exact: true }).click();
+      assert.equal(await page.locator('.projects-grid').evaluate(el => getComputedStyle(el).gridTemplateColumns.split(' ').length), columns, `${size} has ${columns} columns at ${width}`);
+      assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${size} cards fit at ${width}`);
+      assert(await page.locator('.projects-grid .project-card').evaluateAll(cards => cards.every(card => Math.abs(card.querySelector('.project-cover').getBoundingClientRect().top - card.getBoundingClientRect().top) <= 2)), 'Card covers align at the top');
+      if (width === 390 || width === 1440) await page.screenshot({ path: path.join(output, `projects-size-${size}-${width}.png`), fullPage: true, animations: 'disabled' });
+    }
+    await page.reload();
+    await page.locator('.projects-grid').waitFor();
+    assert.equal(await page.locator('.collection-view-switcher').getByRole('button', { name: 'Large', exact: true }).getAttribute('aria-pressed'), 'true');
     await page.locator('.project-card-open').first().click();
     await page.locator('.project-workspace').waitFor();
     assert.equal(await page.locator('.viewer').count(), 0, 'Card opens project workspace, even with a recipe');
     await page.locator('.kt-panel--embedded .kt-counter-number').waitFor();
     assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `No workspace overflow at ${width}`);
     if (width === 390) await page.screenshot({ path: path.join(output, 'projects-mobile-overview.png'), fullPage: true, animations: 'disabled' });
+    await page.locator('.project-tools-toggle').click();
+    assert(await page.locator('.project-workspace-tools').isHidden());
+    assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'Hidden tools layout fits');
+    await page.locator('.project-tools-toggle').click();
+    assert(await page.locator('.project-workspace-tools').isVisible());
+
     await page.locator('.project-attach-recipe').click();
     await page.locator('.project-picker').waitFor();
     await page.locator('.project-picker-results[aria-busy=false]').waitFor();
@@ -237,5 +263,5 @@ let browser, page;
   assert.equal(await page.locator('.project-attach-recipe').count(), 0);
   assert.equal(await page.locator('.project-delete').count(), 0);
   assert.deepEqual(errors, []);
-  console.log('PASS matching Projects/Recipes/Inventory toolbars, compact mobile search/add, authenticated Projects creation, multiple yarns, finish/reopen, attachment popup, standalone/shared tools, project-first navigation and Back destinations, duplicates, filters, restoration, mobile/desktop, and translated light/dark layouts');
+  console.log('PASS matching Projects/Recipes/Inventory toolbars, card sizes and tool visibility persistence, compact mobile search/add, authenticated Projects creation, multiple yarns, finish/reopen, attachment popup, standalone/shared tools, project-first navigation and Back destinations, duplicates, filters, restoration, mobile/desktop, and translated light/dark layouts');
 })().catch(async error => { console.error(error); if (page) { await page.screenshot({ path: path.join(output, 'projects-failure.png'), fullPage: true, animations: 'disabled' }); console.error((await page.locator('body').innerText()).slice(0, 2500)); } process.exitCode = 1; }).finally(async () => { await browser?.close(); });

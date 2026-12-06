@@ -9,6 +9,9 @@ export const language = {
 };
 
 const es = {
+    projectHideTools: "Ocultar herramientas",
+    projectShowTools: "Mostrar herramientas",
+
     projectPreviousPage: "Página anterior",
     projectNextPage: "Página siguiente",
 

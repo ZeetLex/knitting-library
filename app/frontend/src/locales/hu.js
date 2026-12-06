@@ -9,6 +9,9 @@ export const language = {
 };
 
 const hu = {
+    projectHideTools: "Eszközök elrejtése",
+    projectShowTools: "Eszközök megjelenítése",
+
     projectPreviousPage: "Előző oldal",
     projectNextPage: "Következő oldal",
 

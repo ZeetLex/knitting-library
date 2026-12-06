@@ -9,6 +9,9 @@ export const language = {
 };
 
 const no = {
+    projectHideTools: "Skjul verktøy",
+    projectShowTools: "Vis verktøy",
+
     projectPreviousPage: "Forrige side",
     projectNextPage: "Neste side",
 

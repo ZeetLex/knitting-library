@@ -1,5 +1,5 @@
 import React, { useRef, useState } from 'react';
-import { ArrowLeft, BookOpen, CheckCircle2, Clock3, Pencil, Plus } from 'lucide-react';
+import { ArrowLeft, BookOpen, CheckCircle2, Clock3, Pencil, Plus, Wrench } from 'lucide-react';
 import { useApp } from '../utils/AppContext';
 import { getLanguageLocale } from '../utils/translations';
 import { projectDate } from '../utils/projectTime.mjs';
@@ -8,7 +8,15 @@ import KnittingToolbar from '../components/KnittingToolbar';
 import ProjectRecipePicker from '../components/ProjectRecipePicker';
 
 export default function ProjectWorkspace({ project, elapsed, onBack, onEdit, onOpenRecipe, onChanged }) {
-  const { t, language } = useApp();
+  const { t, language, user } = useApp();
+  const toolsPreferenceKey = `knitting_project_tools_visible_${user.id}_${project.id}`;
+  const [toolsVisible, setToolsVisible] = useState(() => {
+    try { return localStorage.getItem(toolsPreferenceKey) !== 'false'; } catch { return true; }
+  });
+  const toggleTools = () => setToolsVisible(visible => {
+    try { localStorage.setItem(toolsPreferenceKey, String(!visible)); } catch {}
+    return !visible;
+  });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [recipePicker, setRecipePicker] = useState(false);
@@ -38,6 +46,7 @@ export default function ProjectWorkspace({ project, elapsed, onBack, onEdit, onO
         <span className="project-status-label">{project.finished_at ? <CheckCircle2 size={16} /> : <Clock3 size={16} />}{t(project.finished_at ? 'projectFinished' : 'projectActive')}</span>
       </div>
       <div className="project-workspace-actions">
+        <button className="project-tools-toggle" onClick={toggleTools} aria-expanded={toolsVisible} aria-controls={`project-tools-${project.id}`}><Wrench size={17} />{t(toolsVisible ? 'projectHideTools' : 'projectShowTools')}</button>
         {project.recipe && <button className="project-open-recipe" disabled={busy} onClick={openAttachedRecipe}><BookOpen size={18} />{t('projectOpenRecipe')}</button>}
         {project.can_edit && <button className="project-attach-recipe" onClick={openRecipePicker}><Plus size={17} />{t(project.recipe ? 'projectChangeRecipe' : 'projectAttachRecipe')}</button>}
         {project.can_edit && <>
@@ -52,8 +61,8 @@ export default function ProjectWorkspace({ project, elapsed, onBack, onEdit, onO
       <div><dt>{t('projectElapsed')}</dt><dd>{elapsed}</dd></div>
       {project.finished_at && <div><dt>{t('finishedAt')}</dt><dd>{formatDate(project.finished_at)}</dd></div>}
     </dl>
-    <div className="project-workspace-grid">
-      <section className="project-workspace-tools">
+    <div className={`project-workspace-grid ${toolsVisible ? '' : 'project-workspace-grid--tools-hidden'}`}>
+      <section className="project-workspace-tools" id={`project-tools-${project.id}`} hidden={!toolsVisible}>
         <p className="project-tools-hint">{t(project.recipe ? 'projectToolsRecipeHint' : 'projectToolsStandaloneHint')}</p>
         <KnittingToolbar key={project.recipe_id ? `recipe:${project.recipe_id}` : `project:${project.id}`}
           scope={project.recipe_id ? 'recipe' : 'project'} recipeId={project.recipe_id} projectId={project.id}
