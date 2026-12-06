@@ -880,6 +880,9 @@ def delete_recipe(recipe_id: str, current_user: dict = Depends(get_current_user)
         raise HTTPException(status_code=404, detail="Recipe not found")
     conn.execute("DELETE FROM recipe_categories WHERE recipe_id=?", (recipe_id,))
     conn.execute("DELETE FROM recipe_tags       WHERE recipe_id=?", (recipe_id,))
+    from app.projects import project_tools_relink
+    for project in conn.execute("SELECT id FROM project_sessions WHERE recipe_id=?", (recipe_id,)).fetchall():
+        project_tools_relink(conn, project["id"], recipe_id, None)
     conn.execute("UPDATE project_feedback SET recipe_id=NULL WHERE recipe_id=?", (recipe_id,))
     conn.execute("UPDATE project_sessions SET recipe_id=NULL WHERE recipe_id=?", (recipe_id,))
     conn.execute("UPDATE inventory_log SET recipe_id=NULL WHERE recipe_id=?", (recipe_id,))

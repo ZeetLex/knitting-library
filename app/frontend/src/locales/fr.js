@@ -9,6 +9,21 @@ export const language = {
 };
 
 const fr = {
+    projectPreviousPage: "Page précédente",
+    projectNextPage: "Page suivante",
+
+    projectPickerEmpty: "Aucun modèle trouvé.",
+    projectDetachRecipe: "Dissocier le modèle",
+    projectChangeRecipe: "Changer de modèle",
+
+    projectOpen: "Ouvrir le projet",
+    projectTools: "Outils du projet",
+    projectToolsRecipeHint: "Ces outils sont partagés avec le modèle associé.",
+    projectToolsStandaloneHint: "Vos compteurs, calculs et notes sont enregistrés pour ce projet.",
+    projectToolNotesPlaceholder: "Écrivez des notes pour ce projet…",
+    projectOpenRecipe: "Ouvrir le modèle",
+    projectAttachRecipe: "Associer un modèle",
+
     projectsTitle: "Projets",
     projectElapsed: "Temps écoulé",
     projectDetails: "Détails du projet",

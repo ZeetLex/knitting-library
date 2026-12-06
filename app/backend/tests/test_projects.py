@@ -93,6 +93,78 @@ class ProjectTests(unittest.TestCase):
         self.assertEqual(projects.get_project(p["id"], self.user)["yarns"], [])
 
 
+class ProjectToolsTests(unittest.TestCase):
+    def setUp(self):
+        fixture.RecipeTagTests.setUp(self)
+        self.other = {"id": "other", "username": "Other", "is_admin": False}
+        with closing(foundation.get_db()) as conn, conn:
+            for user in (self.user, self.other):
+                conn.execute("INSERT INTO users(id,username,password_hash,created_date) VALUES (?,?,?,'2026-01-01')", (user["id"], user["username"], "test-only"))
+
+    def create(self, **fields):
+        return projects.create_project({"name": "Tool project", **fields}, self.user)
+
+    def save(self, project, row, user=None, **fields):
+        return projects.save_project_knitting_tools(project["id"], {"data": {"currentRow": row, "noteSheet": "Sleeve"}, **fields}, user or self.user)
+
+    def test_standalone_tools_are_independent_per_user_and_project(self):
+        a, b = self.create(), self.create()
+        self.save(a, 12)
+        self.save(a, 3, self.other)
+        self.assertEqual(projects.get_project_knitting_tools(a["id"], self.user)["data"]["currentRow"], 12)
+        self.assertEqual(projects.get_project_knitting_tools(a["id"], self.other)["data"]["currentRow"], 3)
+        self.assertFalse(projects.get_project_knitting_tools(b["id"], self.user)["exists"])
+
+    def test_linking_seeds_empty_recipe_and_shares_its_tools(self):
+        p = self.create()
+        self.save(p, 12)
+        projects.link_project_recipe(p["id"], {"recipe_id": "socks"}, self.user)
+        self.assertEqual(repository.get_recipe_knitting_tools("socks", self.user)["data"]["currentRow"], 12)
+        self.save(p, 13)
+        self.assertEqual(repository.get_recipe_knitting_tools("socks", self.user)["data"]["currentRow"], 13)
+        repository.save_recipe_knitting_tools("socks", {"data": {"currentRow": 14}}, self.user)
+        self.assertEqual(projects.get_project_knitting_tools(p["id"], self.user)["data"]["currentRow"], 14)
+
+    def test_existing_recipe_tools_win_and_detach_preserves_latest_state(self):
+        repository.save_recipe_knitting_tools("socks", {"data": {"currentRow": 40}}, self.user)
+        p = self.create()
+        self.save(p, 12)
+        projects.link_project_recipe(p["id"], {"recipe_id": "socks"}, self.user)
+        self.assertEqual(projects.get_project_knitting_tools(p["id"], self.user)["data"]["currentRow"], 40)
+        self.save(p, 41)
+        projects.link_project_recipe(p["id"], {"recipe_id": None}, self.user)
+        self.assertEqual(projects.get_project_knitting_tools(p["id"], self.user)["data"]["currentRow"], 41)
+        self.save(p, 42, recipe_id=None)
+        self.assertEqual(repository.get_recipe_knitting_tools("socks", self.user)["data"]["currentRow"], 41)
+
+    def test_deleting_recipe_preserves_tools_on_all_its_projects(self):
+        a, b = self.create(recipe_id="hat"), self.create(recipe_id="hat")
+        self.save(a, 20)
+        repository.delete_recipe("hat", self.user)
+        for project in (a, b):
+            result = projects.get_project_knitting_tools(project["id"], self.user)
+            self.assertIsNone(result["recipeId"])
+            self.assertEqual(result["data"]["currentRow"], 20)
+
+    def test_stale_standalone_save_cannot_overwrite_attached_recipe(self):
+        p = self.create(recipe_id="hat")
+        self.save(p, 20)
+        with self.assertRaises(HTTPException) as error:
+            self.save(p, 0, recipe_id=None)
+        self.assertEqual(error.exception.status_code, 409)
+        self.assertEqual(projects.get_project_knitting_tools(p["id"], self.user)["data"]["currentRow"], 20)
+
+    def test_tool_payload_limits_and_project_deletion(self):
+        p = self.create()
+        with self.assertRaises(HTTPException) as error:
+            projects.save_project_knitting_tools(p["id"], {"data": {"noteSheet": "x" * 200001}}, self.user)
+        self.assertEqual(error.exception.status_code, 413)
+        self.save(p, 1)
+        projects.remove_project(p["id"], self.user)
+        with closing(foundation.get_db()) as conn:
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM project_knitting_tools").fetchone()[0], 0)
+
+
 class LegacyMigrationTests(unittest.TestCase):
     def test_legacy_ids_feedback_and_foreign_keys_survive(self):
         conn = sqlite3.connect(":memory:")

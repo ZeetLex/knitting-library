@@ -4,7 +4,7 @@ import {
   Save, StickyNote, Trash2, Wrench, X,
 } from 'lucide-react';
 import {
-  fetchKnittingTools, saveKnittingTools, fetchUserKnittingTools, saveUserKnittingTools,
+  fetchProjectKnittingTools, saveProjectKnittingTools, fetchKnittingTools, saveKnittingTools, fetchUserKnittingTools, saveUserKnittingTools,
 } from '../utils/api';
 import './KnittingToolbar.css';
 
@@ -242,7 +242,7 @@ function CounterModal({ counter, onSave, onReset, onDelete, onClose, t }) {
   );
 }
 
-export default function KnittingToolbar({ scope = 'recipe', recipeId = null, t, open = false, onClose }) {
+export default function KnittingToolbar({ scope = 'recipe', recipeId = null, projectId = null, t, open = false, onClose, embedded = false, title, notesPlaceholder, flushRef }) {
   const [tab, setTab] = useState('counter');
   const [state, setState] = useState(defaultState);
   const [loading, setLoading] = useState(false);
@@ -259,8 +259,10 @@ export default function KnittingToolbar({ scope = 'recipe', recipeId = null, t, 
   const longPressTriggeredRef = useRef(false);
   const tRef = useRef(t);
 
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [loadAttempt, setLoadAttempt] = useState(0);
   const isGlobal = scope === 'global';
-  const scopeKey = isGlobal ? 'global' : `recipe:${recipeId || ''}`;
+  const scopeKey = isGlobal ? 'global' : scope === 'project' ? `project:${projectId || ''}` : `recipe:${recipeId || ''}`;
 
   // `t` is a fresh closure on every AppContext render, so it must never appear in
   // the load/save effect deps — reading it through a ref keeps those deps primitive.
@@ -274,6 +276,9 @@ export default function KnittingToolbar({ scope = 'recipe', recipeId = null, t, 
         load: () => fetchUserKnittingTools(),
         save: (data, options) => saveUserKnittingTools(data, options),
       };
+    }
+    if (scope === 'project' && projectId) {
+      return { load: () => fetchProjectKnittingTools(projectId), save: (data, options) => saveProjectKnittingTools(projectId, data, options) };
     }
     if (!recipeId) {
       return { load: () => Promise.resolve({ data: {} }), save: () => Promise.resolve({}) };
@@ -299,6 +304,7 @@ export default function KnittingToolbar({ scope = 'recipe', recipeId = null, t, 
     if (!activated) return undefined;
     let cancelled = false;
     setLoading(true);
+    setLoadFailed(false);
     setError('');
     io.load()
       .then(result => {
@@ -310,7 +316,7 @@ export default function KnittingToolbar({ scope = 'recipe', recipeId = null, t, 
       .catch(() => {
         if (!cancelled) {
           setError(tRef.current('toolLoadError') || 'Could not load tools.');
-          loadedRef.current = true;
+          setLoadFailed(true);
         }
       })
       .finally(() => {
@@ -321,7 +327,7 @@ export default function KnittingToolbar({ scope = 'recipe', recipeId = null, t, 
       if (saveTimerRef.current) window.clearTimeout(saveTimerRef.current);
       if (loadedRef.current) io.save(stateRef.current, { keepalive: true }).catch(() => {});
     };
-  }, [io, activated]);
+  }, [io, activated, loadAttempt]);
 
   useEffect(() => {
     if (!loadedRef.current) return undefined;
@@ -333,6 +339,16 @@ export default function KnittingToolbar({ scope = 'recipe', recipeId = null, t, 
       if (saveTimerRef.current) window.clearTimeout(saveTimerRef.current);
     };
   }, [io, state]);
+
+  useEffect(() => {
+    if (!flushRef) return undefined;
+    const flush = () => {
+      if (saveTimerRef.current) window.clearTimeout(saveTimerRef.current);
+      return loadedRef.current ? io.save(stateRef.current) : Promise.resolve();
+    };
+    flushRef.current = flush;
+    return () => { if (flushRef.current === flush) flushRef.current = null; };
+  }, [io, flushRef]);
 
   const update = useCallback(patch => {
     setState(previous => ({ ...previous, ...patch }));
@@ -432,19 +448,19 @@ export default function KnittingToolbar({ scope = 'recipe', recipeId = null, t, 
     [state.calculator.current, state.calculator.target, t]
   );
 
-  const panelTitle = isGlobal ? t('toolbarTitleGlobal') : t('toolbarTitle');
+  const panelTitle = title || (isGlobal ? t('toolbarTitleGlobal') : t('toolbarTitle'));
 
   return (
     <>
       <aside
-        className={`kt-panel ${open ? 'kt-panel--open' : ''} ${isGlobal ? 'kt-panel--global' : ''}`}
-        role="dialog"
-        aria-modal="true"
+        className={`kt-panel ${open ? 'kt-panel--open' : ''} ${isGlobal ? 'kt-panel--global' : ''} ${embedded ? 'kt-panel--embedded' : ''}`}
+        role={embedded ? "region" : "dialog"}
+        aria-modal={embedded ? undefined : "true"}
         aria-label={panelTitle}
       >
         <div className="kt-panel-header">
           <span className="kt-panel-title"><Wrench size={16} />{panelTitle}</span>
-          <button className="kt-close" onClick={handleClose} aria-label={t('cancel')}><X size={18} /></button>
+          {!embedded && <button className="kt-close" onClick={handleClose} aria-label={t('cancel')}><X size={18} /></button>}
         </div>
 
         <div className="kt-tabs" role="tablist">
@@ -455,9 +471,9 @@ export default function KnittingToolbar({ scope = 'recipe', recipeId = null, t, 
 
         <div className="kt-body">
           {loading && <div className="kt-loading">{t('loading')}</div>}
-          {error && <p className="kt-error">{error}</p>}
+          {error && <p className="kt-error" role="alert">{error}{loadFailed && <button onClick={() => setLoadAttempt(value => value + 1)}>{t('projectRetry')}</button>}</p>}
 
-          {!loading && tab === 'counter' && (
+          {!loading && !loadFailed && tab === 'counter' && (
             <div className="kt-tool kt-tool--counter">
               <div className="kt-submodes" role="tablist">
                 <button
@@ -559,7 +575,7 @@ export default function KnittingToolbar({ scope = 'recipe', recipeId = null, t, 
             </div>
           )}
 
-          {!loading && tab === 'shape' && (
+          {!loading && !loadFailed && tab === 'shape' && (
             <div className="kt-tool kt-tool--shape">
               <label className="kt-field">
                 <span>{t('toolCalcCurrent')}</span>
@@ -577,16 +593,16 @@ export default function KnittingToolbar({ scope = 'recipe', recipeId = null, t, 
             </div>
           )}
 
-          {!loading && tab === 'notes' && (
+          {!loading && !loadFailed && tab === 'notes' && (
             <div className="kt-tool kt-tool--notes">
               <textarea
                 className="kt-note-sheet"
                 value={state.noteSheet}
                 onChange={event => update({ noteSheet: event.target.value })}
                 placeholder={
-                  isGlobal
+                  notesPlaceholder || (isGlobal
                     ? (t('toolNotesSheetPlaceholderGlobal') || t('toolNotesPlaceholder'))
-                    : (t('toolNotesSheetPlaceholder') || t('toolNotesPlaceholder'))
+                    : (t('toolNotesSheetPlaceholder') || t('toolNotesPlaceholder')))
                 }
               />
               <span className="kt-autosave"><Save size={13} />{t('toolAutosaves') || 'Auto-saves'}</span>
@@ -595,7 +611,7 @@ export default function KnittingToolbar({ scope = 'recipe', recipeId = null, t, 
         </div>
       </aside>
 
-      {open && <button className="kt-screen-backdrop" onClick={handleClose} aria-label={t('cancel')} />}
+      {open && !embedded && <button className="kt-screen-backdrop" onClick={handleClose} aria-label={t('cancel')} />}
 
       {saveModalOpen && (
         <SaveModal

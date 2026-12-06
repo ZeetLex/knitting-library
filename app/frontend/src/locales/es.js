@@ -9,6 +9,21 @@ export const language = {
 };
 
 const es = {
+    projectPreviousPage: "Página anterior",
+    projectNextPage: "Página siguiente",
+
+    projectPickerEmpty: "No se encontraron patrones.",
+    projectDetachRecipe: "Desvincular patrón",
+    projectChangeRecipe: "Cambiar patrón",
+
+    projectOpen: "Abrir proyecto",
+    projectTools: "Herramientas del proyecto",
+    projectToolsRecipeHint: "Estas herramientas se comparten con el patrón adjunto.",
+    projectToolsStandaloneHint: "Tus contadores, cálculos y notas se guardan para este proyecto.",
+    projectToolNotesPlaceholder: "Escribe notas para este proyecto…",
+    projectOpenRecipe: "Abrir patrón",
+    projectAttachRecipe: "Adjuntar un patrón",
+
     projectsTitle: "Proyectos",
     projectElapsed: "Tiempo transcurrido",
     projectDetails: "Detalles del proyecto",

@@ -813,3 +813,13 @@
     font-size: 26px;
   }
 }
+
+/* The project workspace uses the same tools as an in-page section. */
+.kt-panel.kt-panel--embedded {
+  position: relative; inset: auto; z-index: auto; width: 100%; min-width: 0;
+  transform: none; transition: none; border-radius: var(--radius);
+  background: var(--card-bg); box-shadow: var(--shadow-sm); backdrop-filter: none;
+}
+.kt-panel--embedded::before { display: none; }
+.kt-panel--embedded .kt-body { overflow: visible; }
+.kt-panel--embedded .kt-close { min-width: 44px; min-height: 44px; }

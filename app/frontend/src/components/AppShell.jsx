@@ -150,6 +150,7 @@ function MobileNav({
   onInventoryClick,
   onMenuClick,
   onRecipeBack,
+  recipeBackLabel,
   onRecipeActions,
   onRecipeProjectAction,
   onRecipeTools,
@@ -203,7 +204,7 @@ function MobileNav({
         <button
           className="mobile-nav-item-main mobile-nav-back"
           onClick={onRecipeBack}
-          aria-label={`${t('navBack')} · ${t('backToLibrary')}`}
+          aria-label={`${t('navBack')} · ${recipeBackLabel || t('backToLibrary')}`}
         >
           <ChevronLeft size={21} />
           <span>{t('navBack')}</span>
@@ -256,7 +257,7 @@ function MobileNav({
         <button
           className="mobile-nav-item-main mobile-nav-back"
           onClick={onRecipeBack}
-          aria-label={`${t('navBack')} · ${t('backToLibrary')}`}
+          aria-label={`${t('navBack')} · ${recipeBackLabel || t('backToLibrary')}`}
         >
           <ChevronLeft size={21} />
           <span>{t('navBack')}</span>
@@ -446,6 +447,7 @@ export default function AppShell({
   onAddYarn,
   onAddTool,
   onRecipeBack,
+  recipeBackLabel,
   queue,
   onOpenImport,
   onOpenRecipe,
@@ -576,6 +578,7 @@ export default function AppShell({
         onInventoryClick={() => onNavigate('inventory')}
         onMenuClick={() => setMenuOpen(true)}
         onRecipeBack={onRecipeBack}
+        recipeBackLabel={recipeBackLabel}
         onRecipeActions={() => window.dispatchEvent(new CustomEvent('knitting-recipe-mobile-panel', { detail: 'actions' }))}
         onRecipeProjectAction={() => window.dispatchEvent(new CustomEvent('knitting-recipe-project-action'))}
         onRecipeTools={() => window.dispatchEvent(new CustomEvent('knitting-recipe-open-tools'))}

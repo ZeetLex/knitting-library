@@ -1,9 +1,11 @@
 import React, { useEffect, useState } from 'react';
-import { ArrowLeft, BookOpen, CalendarDays, CheckCircle2, Clock3, FolderOpen, Plus, Trash2, Upload } from 'lucide-react';
+import { ArrowLeft, BookOpen, CalendarDays, CheckCircle2, Clock3, FolderOpen, Plus, Trash2 } from 'lucide-react';
 import { useApp } from '../utils/AppContext';
 import { getLanguageLocale } from '../utils/translations';
-import { fetchProjects, projectRequest, fetchRecipes, fetchYarns, thumbnailUrl } from '../utils/api';
-import UploadModal from '../components/UploadModal';
+import { fetchProjects, projectRequest, fetchYarns, thumbnailUrl } from '../utils/api';
+import ProjectRecipePicker from '../components/ProjectRecipePicker';
+import CollectionToolbar from '../components/CollectionToolbar';
+import ProjectWorkspace from './ProjectWorkspace';
 import './ProjectsPage.css';
 import { projectDate, projectLocalInput as localInput } from '../utils/projectTime.mjs';
 
@@ -14,7 +16,7 @@ function elapsed(project, t) {
   return `${Math.floor(minutes / 1440)} ${t('days')}`;
 }
 
-export function ProjectCard({ project, onOpen, onDetails }) {
+export function ProjectCard({ project, onOpen, onOpenRecipe }) {
   const { t, language } = useApp();
   const [brokenImage, setBrokenImage] = useState(false);
   return <article className="project-card">
@@ -38,20 +40,17 @@ export function ProjectCard({ project, onOpen, onDetails }) {
         {!!project.tags.length && <div className="project-tags">{project.tags.map(tag => <span key={tag}>{tag}</span>)}</div>}
       </div>
     </button>
-    <button className="project-details-link" onClick={() => onDetails(project)}>{t('projectDetails')} <ArrowLeft size={14} style={{ transform: 'rotate(180deg)' }} /></button>
+    {project.recipe && onOpenRecipe && <button className="project-details-link" onClick={() => onOpenRecipe(project)}><BookOpen size={15} />{t('projectOpenRecipe')}</button>}
   </article>;
 }
 
-function ProjectEditor({ project, onSaved, onBack, onOpenRecipe, initialRecipeId }) {
+function ProjectEditor({ project, onSaved, onBack, onOpenRecipe, initialRecipeId, onDeleted }) {
   const { t } = useApp();
   const [draft, setDraft] = useState(() => ({ name: '', size: '', designer: '', needle_sizes: '', notes: '', tags: [], yarns: [], recipe_id: initialRecipeId || null, started_at: new Date().toISOString(), finished_at: null, ...project }));
   const [tagsText, setTagsText] = useState(draft.tags.join(', '));
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  const [upload, setUpload] = useState(false);
-  const [uploaded, setUploaded] = useState(null);
-  const [recipeSearch, setRecipeSearch] = useState('');
-  const [recipes, setRecipes] = useState([]);
+  const [recipePicker, setRecipePicker] = useState(false);
   const [yarns, setYarns] = useState([]);
   useEffect(() => { if (project) { setDraft(project); setTagsText(project.tags.join(', ')); } }, [project]);
   const editable = !project || project.can_edit;
@@ -59,22 +58,13 @@ function ProjectEditor({ project, onSaved, onBack, onOpenRecipe, initialRecipeId
   useEffect(() => {
     fetchYarns().then(setYarns).catch(e => setError(e.message));
   }, []);
-  useEffect(() => {
-    let cancelled = false;
-    const timer = setTimeout(() => fetchRecipes({ search: recipeSearch, per_page: 60 }).then(data => { if (!cancelled) setRecipes(data.recipes); }).catch(e => { if (!cancelled) setError(e.message); }), 200);
-    return () => { cancelled = true; clearTimeout(timer); };
-  }, [recipeSearch]);
   const run = async action => { setBusy(true); setError(''); try { await action(); } catch (e) { setError(e.message); } finally { setBusy(false); } };
   const payload = () => ({ ...draft, tags: tagsText.split(',').map(v => v.trim()).filter(Boolean) });
   const save = e => { e.preventDefault(); run(async () => onSaved(await projectRequest(project ? `/${project.id}` : '', project ? 'PUT' : 'POST', payload()))); };
   const lifecycle = finished => run(async () => onSaved(await projectRequest(`/${project.id}`, 'PUT', { ...payload(), finished_at: finished ? new Date().toISOString() : null })));
-  const attachUploaded = recipe => run(async () => {
-    const result = await projectRequest(`/${project.id}`, 'PUT', { ...payload(), recipe_id: recipe.id });
-    setUploaded(null); onSaved(result);
-  });
   const yarnChange = (index, value) => change('yarns', draft.yarns.map((y, i) => i === index ? value : y));
   return <section className="project-overview">
-    <button className="project-back" onClick={onBack}><ArrowLeft size={18} />{t('projectsTitle')}</button>
+    <button className="project-back" onClick={onBack}><ArrowLeft size={18} />{project ? t('navBack') : t('projectsTitle')}</button>
     <header className="projects-heading"><div><p className="projects-kicker">{project?.username || t('projectStandalone')}</p><h1>{project ? project.name : t('projectNew')}</h1></div></header>
     {error && <p role="alert" className="project-error">{error}</p>}
     {project && <p className="project-duration"><Clock3 size={17} />{t('projectElapsed')}: {elapsed(project, t)}</p>}
@@ -97,24 +87,23 @@ function ProjectEditor({ project, onSaved, onBack, onOpenRecipe, initialRecipeId
         </section>
         <label>{t('tags')}<input value={tagsText} placeholder={t('projectTagsHint')} onChange={e => setTagsText(e.target.value)} /></label>
         <label>{t('projectNotes')}<textarea rows={5} maxLength={20000} value={draft.notes} onChange={e => change('notes', e.target.value)} /></label>
-        <section className="project-form-section"><h2>{t('tabRecipes')}</h2>
-          <label>{t('search')}<input type="search" value={recipeSearch} onChange={e => setRecipeSearch(e.target.value)} /></label>
-          <label>{t('projectChooseRecipe')}<select aria-label={t('projectChooseRecipe')} value={draft.recipe_id || ''} onChange={e => change('recipe_id', e.target.value || null)}><option value="">{t('projectNoRecipe')}</option>{draft.recipe_id && !recipes.some(r => r.id === draft.recipe_id) && <option value={draft.recipe_id}>{project?.recipe?.title || draft.recipe_id}</option>}{recipes.map(r => <option key={r.id} value={r.id}>{r.title}</option>)}</select></label>
-          {project && <button type="button" onClick={() => setUpload(true)}><Upload size={16} />{t('projectUploadRecipe')}</button>}
-          {!project && <p>{t('projectUploadAfterSave')}</p>}
-        </section>
+        <div className="project-editor-recipe-actions">
+          <button type="button" onClick={() => setRecipePicker(true)}><BookOpen size={16} />{t(draft.recipe_id ? 'projectChangeRecipe' : 'projectAttachRecipe')}</button>
+          {draft.recipe?.title && <span>{draft.recipe.title}</span>}
+        </div>
         {editable && <div className="project-form-actions"><button className="btn-primary" type="submit">{busy ? t('loading') : t('save')}</button>{project && <button type="button" onClick={() => lifecycle(!draft.finished_at)}>{t(draft.finished_at ? 'reopenProjectSession' : 'finishProject')}</button>}</div>}
       </fieldset>
     </form>
     {project?.recipe && <button className="project-open-recipe" onClick={() => onOpenRecipe(project)}><BookOpen size={17} />{project.recipe.title}</button>}
-    {uploaded && <button disabled={busy} onClick={() => attachUploaded(uploaded)}>{t('projectRetryAttach')}: {uploaded.title}</button>}
-    {project && editable && <button className="project-delete" disabled={busy} onClick={() => { if (window.confirm(t('deleteProjectSessionConfirm'))) run(async () => { await projectRequest(`/${project.id}`, 'DELETE'); onBack(); }); }}><Trash2 size={16} />{t('delete')}</button>}
-    {upload && <UploadModal onClose={() => setUpload(false)} onSuccess={recipe => { setUpload(false); setUploaded(recipe); attachUploaded(recipe); }} />}
+    {project && editable && <button className="project-delete" disabled={busy} onClick={() => { if (window.confirm(t('deleteProjectSessionConfirm'))) run(async () => { await projectRequest(`/${project.id}`, 'DELETE'); (onDeleted || onBack)(); }); }}><Trash2 size={16} />{t('delete')}</button>}
+    {recipePicker && <ProjectRecipePicker recipeId={draft.recipe_id} onClose={() => setRecipePicker(false)} onSelect={recipe => setDraft(value => ({ ...value, recipe_id: recipe?.id || null, recipe }))} />}
   </section>;
 }
 
 export default function ProjectsPage({ projectId, onSelect, onOpenRecipe, initialRecipeId }) {
   const { t, user } = useApp();
+  const [editing, setEditing] = useState(false);
+  useEffect(() => setEditing(false), [projectId]);
   const [projects, setProjects] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -128,16 +117,49 @@ export default function ProjectsPage({ projectId, onSelect, onOpenRecipe, initia
   const matching = projects.filter(p => (!filters.owner || p.user_id === filters.owner) && `${p.name} ${p.recipe?.title || ''} ${p.tags.join(' ')}`.toLocaleLowerCase().includes(filters.search.toLocaleLowerCase()));
   const visible = matching.filter(p => filters.status === 'all' || p.status === filters.status);
   const selected = projects.find(p => p.id === projectId);
-  const open = p => p.recipe ? onOpenRecipe(p) : onSelect(p.id);
-  return <main className="projects-page">
-    {projectId ? loading ? <p role="status">{t('loading')}</p> : projectId === 'new' || selected ? <ProjectEditor key={projectId} project={selected} initialRecipeId={initialRecipeId} onBack={() => { onSelect(null); load(); }} onOpenRecipe={onOpenRecipe} onSaved={p => { setProjects(items => [p, ...items.filter(item => item.id !== p.id)]); onSelect(p.id); }} /> : <><p role="alert">{error || t('projectMissing')}</p><button onClick={() => onSelect(null)}>{t('projectsTitle')}</button></> : <>
-      <header className="projects-heading"><div><p className="projects-kicker">{t('projectHousehold')}</p><h1>{t('projectsTitle')}</h1><p>{t('projectIntro')}</p></div><button className="btn-primary" onClick={() => onSelect('new')}><Plus size={18} />{t('projectNew')}</button></header>
-      <div className="projects-counts"><span><strong>{matching.filter(p => !p.finished_at).length}</strong> {t('projectActive')}</span><span><strong>{matching.filter(p => p.finished_at).length}</strong> {t('projectFinished')}</span></div>
-      <div className="projects-filters"><label>{t('search')}<input type="search" value={filters.search} onChange={e => filter('search', e.target.value)} /></label><label>{t('status')}<select aria-label={t('status')} value={filters.status} onChange={e => filter('status', e.target.value)}>{['active', 'finished', 'all'].map(s => <option key={s} value={s}>{t({ active: 'projectActive', finished: 'projectFinished', all: 'projectAll' }[s])}</option>)}</select></label><label>{t('startedBy')}<select aria-label={t('startedBy')} value={filters.owner} onChange={e => filter('owner', e.target.value)}><option value="">{t('projectAllUsers')}</option>{[...new Map(projects.map(p => [p.user_id || '', p.username])).entries()].filter(([id]) => id).map(([id, name]) => <option key={id} value={id}>{name}</option>)}</select></label></div>
+  const open = project => onSelect(project.id);
+  const backToList = () => { setEditing(false); onSelect(null); load(); };
+  const saved = project => { setProjects(items => [project, ...items.filter(item => item.id !== project.id)]); setEditing(false); onSelect(project.id); };
+  return <div className="projects-page">
+    {projectId ? loading ? <p role="status">{t('loading')}</p> : projectId === 'new' || selected ?
+      projectId === 'new' || editing ? <ProjectEditor key={projectId} project={selected} initialRecipeId={initialRecipeId}
+        onBack={selected ? () => setEditing(false) : backToList} onDeleted={backToList} onOpenRecipe={onOpenRecipe} onSaved={saved} /> :
+      <ProjectWorkspace key={selected.id} project={selected} elapsed={elapsed(selected, t)} onBack={backToList}
+        onEdit={() => setEditing(true)} onOpenRecipe={onOpenRecipe}
+        onChanged={project => setProjects(items => items.map(item => item.id === project.id ? project : item))} />
+      : <><p role="alert">{error || t('projectMissing')}</p><button onClick={backToList}>{t('projectsTitle')}</button></> : <>
+      <CollectionToolbar
+        title={t('projectsTitle')}
+        subtitle={t('projectIntro')}
+        primaryAction={{ label: t('projectNew'), icon: <Plus size={20} />, onClick: () => onSelect('new') }}
+        searchValue={filters.search}
+        onSearchChange={value => filter('search', value)}
+        placeholder={`${t('search')}…`}
+        searchLabel={t('search')}
+        middleControls={<>
+          <select className="collection-sort-btn projects-filter-select" aria-label={t('status')}
+            value={filters.status} onChange={e => filter('status', e.target.value)}>
+            {['active', 'finished', 'all'].map(status => <option key={status} value={status}>
+              {t({ active: 'projectActive', finished: 'projectFinished', all: 'projectAll' }[status])}
+            </option>)}
+          </select>
+          <select className="collection-sort-btn projects-filter-select" aria-label={t('startedBy')}
+            value={filters.owner} onChange={e => filter('owner', e.target.value)}>
+            <option value="">{t('projectAllUsers')}</option>
+            {[...new Map(projects.map(project => [project.user_id || '', project.username])).entries()]
+              .filter(([id]) => id).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+          </select>
+        </>}
+        compactSearch
+      />
+      <div className="projects-counts" aria-live="polite">
+        <span><strong>{matching.filter(project => !project.finished_at).length}</strong> {t('projectActive')}</span>
+        <span><strong>{matching.filter(project => project.finished_at).length}</strong> {t('projectFinished')}</span>
+      </div>
       {error && <p className="project-error" role="alert">{error} <button onClick={load}>{t('projectRetry')}</button></p>}
-      {loading ? <p role="status">{t('loading')}</p> : !visible.length && !error ? <div className="projects-empty"><FolderOpen size={40} /><h2>{t('projectEmpty')}</h2><p>{t('projectEmptyHint')}</p><button onClick={() => onSelect('new')}>{t('projectNew')}</button></div> : <div className="projects-grid">{visible.map(p => <ProjectCard key={p.id} project={p} onOpen={open} onDetails={p => onSelect(p.id)} />)}</div>}
+      {loading ? <p role="status">{t('loading')}</p> : !visible.length && !error ? <div className="projects-empty"><FolderOpen size={40} /><h2>{t('projectEmpty')}</h2><p>{t('projectEmptyHint')}</p><button onClick={() => onSelect('new')}>{t('projectNew')}</button></div> : <div className="projects-grid">{visible.map(p => <ProjectCard key={p.id} project={p} onOpen={open} onOpenRecipe={project => onOpenRecipe(project, true)} />)}</div>}
     </>}
-  </main>;
+  </div>;
 }
 
 export function RecipeProjectBar({ recipeId, projectId, onSelect, onDetails, onNew }) {
@@ -145,5 +167,5 @@ export function RecipeProjectBar({ recipeId, projectId, onSelect, onDetails, onN
   const [projects, setProjects] = useState([]);
   const [error, setError] = useState('');
   useEffect(() => { let cancelled = false; fetchProjects().then(data => { if (!cancelled) setProjects(data.projects.filter(p => p.recipe_id === recipeId)); }).catch(e => { if (!cancelled) setError(e.message); }); return () => { cancelled = true; }; }, [recipeId, projectId]);
-  return <div className="recipe-project-bar"><label>{t('projectDetails')}<select value={projectId || ''} onChange={e => onSelect(e.target.value || null)}><option value="">{t('projectChooseProject')}</option>{projects.map(p => <option key={p.id} value={p.id}>{p.username} · {p.name} · {t(p.finished_at ? 'projectFinished' : 'projectActive')} · {localInput(p.started_at).replace('T', ' ')}</option>)}</select></label>{projectId && <button onClick={onDetails}>{t('projectDetails')}</button>}<button onClick={onNew}><Plus size={16} />{t('projectNew')}</button>{error && <p role="alert">{error}</p>}</div>;
+  return <div className="recipe-project-bar"><label>{t('projectDetails')}<select value={projectId || ''} onChange={e => onSelect(e.target.value || null)}><option value="">{t('projectChooseProject')}</option>{projects.map(p => <option key={p.id} value={p.id}>{p.username} · {p.name} · {t(p.finished_at ? 'projectFinished' : 'projectActive')} · {localInput(p.started_at).replace('T', ' ')}</option>)}</select></label>{projectId && <button onClick={onDetails}>{t('projectOpen')}</button>}<button onClick={onNew}><Plus size={16} />{t('projectNew')}</button>{error && <p role="alert">{error}</p>}</div>;
 }

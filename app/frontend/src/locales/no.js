@@ -9,6 +9,21 @@ export const language = {
 };
 
 const no = {
+    projectPreviousPage: "Forrige side",
+    projectNextPage: "Neste side",
+
+    projectPickerEmpty: "Ingen oppskrifter funnet.",
+    projectDetachRecipe: "Koble fra oppskrift",
+    projectChangeRecipe: "Bytt oppskrift",
+
+    projectOpen: "Åpne prosjekt",
+    projectTools: "Prosjektverktøy",
+    projectToolsRecipeHint: "Disse verktøyene deles med den tilknyttede oppskriften.",
+    projectToolsStandaloneHint: "Dine tellere, beregninger og verktøynotater lagres for dette prosjektet.",
+    projectToolNotesPlaceholder: "Skriv notater til dette prosjektet…",
+    projectOpenRecipe: "Åpne oppskrift",
+    projectAttachRecipe: "Koble til en oppskrift",
+
     projectsTitle: "Prosjekter",
     projectElapsed: "Tid gått",
     projectDetails: "Prosjektdetaljer",

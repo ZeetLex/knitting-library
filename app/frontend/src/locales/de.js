@@ -9,6 +9,21 @@ export const language = {
 };
 
 const de = {
+    projectPreviousPage: "Vorherige Seite",
+    projectNextPage: "Nächste Seite",
+
+    projectPickerEmpty: "Keine Anleitungen gefunden.",
+    projectDetachRecipe: "Anleitung trennen",
+    projectChangeRecipe: "Anleitung ändern",
+
+    projectOpen: "Projekt öffnen",
+    projectTools: "Projektwerkzeuge",
+    projectToolsRecipeHint: "Diese Werkzeuge werden mit der verknüpften Anleitung geteilt.",
+    projectToolsStandaloneHint: "Deine Zähler, Berechnungen und Werkzeugnotizen werden für dieses Projekt gespeichert.",
+    projectToolNotesPlaceholder: "Notizen für dieses Projekt…",
+    projectOpenRecipe: "Anleitung öffnen",
+    projectAttachRecipe: "Anleitung verknüpfen",
+
     projectsTitle: "Projekte",
     projectElapsed: "Vergangene Zeit",
     projectDetails: "Projektdetails",

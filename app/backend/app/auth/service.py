@@ -182,6 +182,7 @@ def save_navigation_progress(data: dict = Body(default={}), current_user: dict =
         "activeView": active_view,
         "projectId": str(data.get("projectId") or "")[:160],
         "returnView": str(data.get("returnView") or "recipes")[:40],
+        "returnProjectId": str(data.get("returnProjectId", data.get("projectId")) or "")[:160],
         "recipeId": str(data.get("recipeId") or "")[:160],
         "initialViewMode": str(data.get("initialViewMode") or data.get("initial_view_mode") or "original")[:40],
         "yarnId": str(data.get("yarnId") or "")[:160],

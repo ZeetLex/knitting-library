@@ -1,18 +1,21 @@
-.projects-page { max-width: 1800px; margin: 0 auto; padding: 22px clamp(16px, 3vw, 48px) calc(110px + env(safe-area-inset-bottom)); color: var(--text-primary); }
+.projects-page { max-width: 2560px; width: 100%; margin: 0 auto; padding: 12px 12px calc(110px + env(safe-area-inset-bottom)); color: var(--text-primary); }
+@media (min-width: 641px) { .projects-page { padding: 18px 24px 80px; } }
+@media (min-width: 900px) { .projects-page { padding: 22px clamp(28px, 2.4vw, 56px) 80px; } }
+@media (min-width: 1800px) { .projects-page { padding-inline: clamp(40px, 3vw, 72px); } }
 .projects-heading { display: flex; align-items: center; justify-content: space-between; gap: 20px; margin-bottom: 24px; }
 .projects-heading h1 { font-family: 'Playfair Display', serif; font-size: clamp(28px, 4vw, 40px); margin: 4px 0 8px; }
 .projects-heading p { color: var(--text-secondary); margin: 0; }
 .projects-kicker { font-size: 12px; letter-spacing: .12em; text-transform: uppercase; }
-.projects-page button, .recipe-project-bar button { min-height: 44px; display: inline-flex; align-items: center; justify-content: center; gap: 8px; border-radius: var(--radius-sm); }
-.projects-counts { display: flex; gap: 24px; margin-bottom: 22px; color: var(--text-secondary); }
-.projects-counts strong { font-size: 24px; color: var(--text-primary); margin-right: 5px; }
-.projects-filters { display: grid; grid-template-columns: 2fr 1fr 1fr; gap: 12px; margin-bottom: 24px; }
-.projects-page label, .recipe-project-bar label { display: flex; flex-direction: column; gap: 7px; font-size: 13px; font-weight: 500; min-width: 0; }
-.projects-page input, .projects-page select, .projects-page textarea, .recipe-project-bar select { width: 100%; min-width: 0; min-height: 44px; border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 10px 12px; background: var(--input-bg); color: var(--text-primary); font: inherit; }
-.projects-page button:not(.btn-primary):not(.project-card-open), .recipe-project-bar button { border: 1px solid var(--border); padding: 9px 14px; background: var(--card-bg); color: var(--text-primary); }
+.project-overview button, .projects-empty button, .project-error button, .recipe-project-bar button { min-height: 44px; display: inline-flex; align-items: center; justify-content: center; gap: 8px; border-radius: var(--radius-sm); }
+.projects-counts { display: flex; flex-wrap: wrap; gap: 16px; margin: 16px 0 12px; font-size: 13px; color: var(--text-secondary); }
+.projects-counts strong { font-weight: 600; margin-right: 3px; }
+.projects-filter-select { min-height: 44px; max-width: 100%; min-width: 0; padding-right: 30px; }
+.project-overview label, .recipe-project-bar label { display: flex; flex-direction: column; gap: 7px; font-size: 13px; font-weight: 500; min-width: 0; }
+.project-overview input, .project-overview select, .project-overview textarea, .recipe-project-bar select { width: 100%; min-width: 0; min-height: 44px; border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 10px 12px; background: var(--input-bg); color: var(--text-primary); font: inherit; }
+.project-overview button:not(.btn-primary), .projects-empty button, .project-error button, .recipe-project-bar button { border: 1px solid var(--border); padding: 9px 14px; background: var(--card-bg); color: var(--text-primary); }
 .projects-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr)); gap: 20px; }
 .project-card { background: var(--card-bg); border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; box-shadow: var(--shadow-sm); min-width: 0; display: flex; flex-direction: column; }
-.project-card-open, .projects-page .project-card-open { padding: 0; border: 0; background: transparent; color: inherit; display: block; text-align: left; width: 100%; flex: 1; border-radius: 0; }
+.project-card-open, .projects-page .project-card-open { padding: 0; border: 0; background: transparent; color: inherit; display: block; align-content: start; text-align: left; width: 100%; flex: 1; border-radius: 0; }
 .project-card:hover { box-shadow: var(--shadow-md); }
 .project-cover { height: 190px; background: var(--bg-secondary); color: var(--accent); position: relative; display: flex; align-items: center; justify-content: center; overflow: hidden; }
 .project-cover img { width: 100%; height: 100%; object-fit: cover; }
@@ -51,8 +54,6 @@
 @media(max-width: 640px) {
   .projects-heading { align-items: stretch; flex-direction: column; gap: 16px; }
   .projects-heading > button { align-self: flex-start; }
-  .projects-filters { grid-template-columns: 1fr 1fr; }
-  .projects-filters > label:first-child { grid-column: 1 / -1; }
   .project-form-grid { grid-template-columns: 1fr; }
   .project-yarn-row { grid-template-columns: 1fr auto; padding: 14px; background: var(--bg-primary); border-radius: var(--radius-sm); }
   .project-yarn-row label { grid-column: 1 / -1; }
@@ -71,3 +72,40 @@
   --text-primary: var(--recipe-chrome-text); --text-secondary: var(--recipe-chrome-muted);
   --border: var(--recipe-chrome-border);
 }
+
+.project-workspace { max-width: 1300px; margin: 0 auto; }
+.project-workspace-back, .project-workspace-actions button {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  min-height: 44px; padding: 10px 14px; border: 1px solid var(--border);
+  border-radius: var(--radius-sm); background: var(--card-bg); color: var(--text-primary);
+  font: 600 13px 'DM Sans', sans-serif; cursor: pointer;
+}
+.project-workspace-back { margin-bottom: 22px; }
+.project-workspace-heading { display: flex; align-items: center; justify-content: space-between; gap: 20px; }
+.project-workspace-heading h1 { font: 700 clamp(27px, 4vw, 38px) 'Playfair Display', serif; margin: 5px 0 12px; overflow-wrap: anywhere; }
+.project-workspace-heading p, .project-tools-hint { font-size: 13px; color: var(--text-secondary); margin: 0 0 10px; }
+.project-workspace-actions { display: flex; flex-wrap: wrap; gap: 10px; flex-shrink: 0; }
+.project-workspace-stats { display: flex; flex-wrap: wrap; gap: 20px 40px; margin: 24px 0; padding: 18px 20px; background: var(--card-bg); border: 1px solid var(--border); border-radius: var(--radius); }
+.project-workspace-stats dt, .project-workspace-details dt { font-size: 12px; color: var(--text-secondary); }
+.project-workspace-stats dd, .project-workspace-details dd { margin: 7px 0 0; overflow-wrap: anywhere; }
+.project-workspace-grid { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 24px; align-items: start; }
+.project-workspace-tools, .project-workspace-info { min-width: 0; }
+.project-info-section { padding: 20px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--card-bg); margin-bottom: 20px; overflow-wrap: anywhere; }
+.project-info-section h2 { font: 700 22px 'Playfair Display', serif; margin: 0 0 16px; }
+.project-info-section h3 { font-size: 15px; margin: 20px 0 10px; }
+.project-workspace-details { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.project-workspace-yarns { padding: 0; margin: 0; list-style: none; }
+.project-workspace-yarns li { display: flex; flex-wrap: wrap; gap: 6px 12px; padding: 10px 0; border-bottom: 1px solid var(--border); }
+.project-workspace-yarns span { color: var(--text-secondary); }
+.project-workspace-notes { white-space: pre-wrap; color: var(--text-secondary); font-size: 14px; line-height: 1.6; }
+@media (max-width: 899px) {
+  .project-workspace-grid { grid-template-columns: 1fr; gap: 20px; }
+  .project-workspace-heading { flex-direction: column; align-items: stretch; gap: 16px; }
+  .project-workspace-actions { flex-shrink: 1; }
+}
+
+.project-workspace-actions { max-width: min(100%, 560px); justify-content: flex-end; flex-shrink: 1; }
+.project-workspace-actions .project-open-recipe { margin: 0; background: var(--text-primary); color: var(--card-bg); }
+.project-editor-recipe-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; margin-top: 20px; }
+.project-editor-recipe-actions span { font-size: 13px; color: var(--text-secondary); overflow-wrap: anywhere; }
+@media (max-width: 899px) { .project-workspace-actions { justify-content: flex-start; } }

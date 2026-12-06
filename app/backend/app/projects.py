@@ -1,5 +1,6 @@
 """Household project API. A project may exist without a recipe."""
 import uuid
+import json
 from contextlib import closing
 from datetime import datetime, timezone
 
@@ -79,6 +80,7 @@ def project_write(conn, project_id, data, user):
         cleaned.append((yid, cid, name, colour))
     if any(not isinstance(t, str) or not t.strip() or len(t) > 100 for t in tags):
         raise HTTPException(400, "Invalid project tag")
+    project_tools_relink(conn, project_id, old["recipe_id"], values["recipe_id"])
     conn.execute("UPDATE project_sessions SET " + ",".join(f"{key}=?" for key in values) + " WHERE id=?", (*values.values(), project_id))
     conn.execute("UPDATE project_feedback SET recipe_id=? WHERE session_id=?", (values["recipe_id"], project_id))
     conn.execute("DELETE FROM project_yarns WHERE project_id=?", (project_id,))
@@ -88,6 +90,58 @@ def project_write(conn, project_id, data, user):
     conn.executemany("INSERT INTO project_tags VALUES (?,?)", [(project_id, t) for t in sorted(set(t.strip() for t in tags))])
     _log_user_action(conn, user, "project_session_updated", recipe_id=values["recipe_id"], recipe_title=values["name"], metadata={"session_id": project_id})
     return project_record(conn, project_id, user)
+
+
+def project_tools_relink(conn, project_id, previous_recipe_id, next_recipe_id):
+    """Keep tools when detaching; an attached recipe's existing tools take priority."""
+    if previous_recipe_id == next_recipe_id:
+        return
+    if previous_recipe_id:
+        conn.execute("""INSERT INTO project_knitting_tools(project_id,user_id,data_json,updated_at)
+            SELECT ?,user_id,data_json,updated_at FROM recipe_knitting_tools WHERE recipe_id=?
+            ON CONFLICT(project_id,user_id) DO UPDATE SET
+                data_json=excluded.data_json,updated_at=excluded.updated_at""", (project_id, previous_recipe_id))
+    if next_recipe_id:
+        conn.execute("""INSERT INTO recipe_knitting_tools(recipe_id,user_id,data_json,updated_at)
+            SELECT ?,user_id,data_json,updated_at FROM project_knitting_tools WHERE project_id=?
+            ON CONFLICT(recipe_id,user_id) DO NOTHING""", (next_recipe_id, project_id))
+
+
+def project_tools_result(row):
+    return {"exists": bool(row), "data": json.loads(row["data_json"]) if row else {},
+            "updatedAt": row["updated_at"] if row else ""}
+
+
+@router.get("/{project_id}/knitting-tools")
+def get_project_knitting_tools(project_id: str, current_user: dict = Depends(get_current_user)):
+    with closing(get_db()) as conn:
+        project = project_record(conn, project_id, current_user)
+        if project["recipe_id"]:
+            row = conn.execute("SELECT data_json,updated_at FROM recipe_knitting_tools WHERE recipe_id=? AND user_id=?", (project["recipe_id"], current_user["id"])).fetchone()
+        else:
+            row = conn.execute("SELECT data_json,updated_at FROM project_knitting_tools WHERE project_id=? AND user_id=?", (project_id, current_user["id"])).fetchone()
+        return {**project_tools_result(row), "recipeId": project["recipe_id"]}
+
+
+@router.put("/{project_id}/knitting-tools")
+def save_project_knitting_tools(project_id: str, data: dict = Body(...), current_user: dict = Depends(get_current_user)):
+    payload = data.get("data")
+    if not isinstance(payload, dict):
+        raise HTTPException(400, "Tool data must be an object")
+    encoded = json.dumps(payload, ensure_ascii=False, separators=(",", ":"))
+    if len(encoded.encode("utf-8")) > 200_000:
+        raise HTTPException(413, "Tool data is too large")
+    with closing(get_db()) as conn, conn:
+        project = project_record(conn, project_id, current_user)
+        # A delayed autosave from before linking must never overwrite recipe tools.
+        if "recipe_id" in data and data["recipe_id"] != project["recipe_id"]:
+            raise HTTPException(409, "The attached recipe changed. Reload the project tools.")
+        table, key, value = ("recipe_knitting_tools", "recipe_id", project["recipe_id"]) if project["recipe_id"] else ("project_knitting_tools", "project_id", project_id)
+        conn.execute(f"""INSERT INTO {table}({key},user_id,data_json,updated_at) VALUES (?,?,?,?)
+            ON CONFLICT({key},user_id) DO UPDATE SET data_json=excluded.data_json,updated_at=excluded.updated_at""",
+            (value, current_user["id"], encoded, datetime.utcnow().isoformat()))
+        row = conn.execute(f"SELECT data_json,updated_at FROM {table} WHERE {key}=? AND user_id=?", (value, current_user["id"])).fetchone()
+        return {**project_tools_result(row), "recipeId": project["recipe_id"]}
 
 
 @router.get("")

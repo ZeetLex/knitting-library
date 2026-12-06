@@ -41,6 +41,10 @@ def migrate_projects(conn):
         conn.execute("""CREATE TABLE IF NOT EXISTS project_tags (
             project_id TEXT NOT NULL REFERENCES project_sessions(id) ON DELETE CASCADE,
             tag TEXT NOT NULL, PRIMARY KEY(project_id, tag))""")
+        conn.execute("""CREATE TABLE IF NOT EXISTS project_knitting_tools (
+            project_id TEXT NOT NULL REFERENCES project_sessions(id) ON DELETE CASCADE,
+            user_id TEXT NOT NULL REFERENCES users(id), data_json TEXT NOT NULL DEFAULT '{}',
+            updated_at TEXT NOT NULL, PRIMARY KEY(project_id, user_id))""")
         # Run once, including projects whose yarn is subsequently removed by the user.
         if "name" not in columns:
             conn.execute("""INSERT INTO project_yarns SELECT ps.id,0,ps.yarn_id,ps.yarn_colour_id,

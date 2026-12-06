@@ -9,6 +9,21 @@ export const language = {
 };
 
 const hu = {
+    projectPreviousPage: "Előző oldal",
+    projectNextPage: "Következő oldal",
+
+    projectPickerEmpty: "Nem található minta.",
+    projectDetachRecipe: "Minta leválasztása",
+    projectChangeRecipe: "Minta módosítása",
+
+    projectOpen: "Projekt megnyitása",
+    projectTools: "Projekt eszközei",
+    projectToolsRecipeHint: "Ezek az eszközök a csatolt mintával közösek.",
+    projectToolsStandaloneHint: "A számlálók, számítások és eszközjegyzetek ehhez a projekthez mentődnek.",
+    projectToolNotesPlaceholder: "Írj jegyzeteket ehhez a projekthez…",
+    projectOpenRecipe: "Minta megnyitása",
+    projectAttachRecipe: "Minta csatolása",
+
     projectsTitle: "Projektek",
     projectElapsed: "Eltelt idő",
     projectDetails: "Projekt részletei",

@@ -31,7 +31,7 @@ let browser, page;
   await page.reload();
   await page.waitForLoadState('networkidle');
   await page.getByRole('button', { name: 'Projects', exact: true }).first().click();
-  await page.getByRole('button', { name: 'New project', exact: true }).click();
+  await page.locator('.collection-toolbar-heading .collection-primary-action').click();
   await page.getByLabel('Project name', { exact: true }).fill('QA winter cardigan');
   await page.getByLabel('Size', { exact: true }).fill('M');
   await page.getByLabel('Designer', { exact: true }).fill('QA designer');
@@ -53,6 +53,20 @@ let browser, page;
   await page.getByRole('button', { name: /Reopen/ }).waitFor();
   await page.getByRole('button', { name: /Reopen/ }).click();
   await page.getByRole('button', { name: 'Finish project', exact: true }).waitFor();
+  await page.locator('.kt-panel--embedded .kt-counter-number').waitFor();
+  await page.locator('.kt-panel--embedded .kt-counter-side').last().click();
+  await page.locator('.kt-panel--embedded .kt-counter-side').last().click();
+  await page.locator('.kt-panel--embedded').getByRole('tab', { name: 'Notes', exact: true }).click();
+  await page.locator('.kt-panel--embedded .kt-note-sheet').fill('Count sleeve decreases here');
+  const deadline = Date.now() + 10000;
+  while ((await api(`/projects/${saved.id}/knitting-tools`)).data?.noteSheet !== 'Count sleeve decreases here') {
+    assert(Date.now() < deadline, 'Standalone tools autosave');
+    await new Promise(resolve => setTimeout(resolve, 100));
+  }
+  assert.equal((await api(`/projects/${saved.id}/knitting-tools`)).data.currentRow, 2);
+  await page.reload();
+  await page.waitForFunction(() => document.querySelector('.kt-panel--embedded .kt-counter-number')?.textContent === '2');
+  assert.equal(await page.locator('.kt-panel--embedded .kt-counter-number').textContent(), '2');
   await page.screenshot({ path: path.join(output, 'projects-desktop-overview.png'), fullPage: true, animations: 'disabled' });
   // Attach a new image recipe through the real upload/editor workflow.
   const image = await page.evaluate(() => {
@@ -63,7 +77,8 @@ let browser, page;
     ctx.fillText('Work in stocking stitch.', 40, 170);
     return canvas.toDataURL('image/png').split(',')[1];
   });
-  await page.getByRole('button', { name: 'Upload a recipe', exact: true }).click();
+  await page.locator('.project-attach-recipe').click();
+  await page.locator('.project-picker-upload').click();
   await page.locator('#file-input').setInputFiles({ name: `qa-pattern-${Date.now()}.png`, mimeType: 'image/png', buffer: Buffer.from(image, 'base64') });
   await page.getByRole('button', { name: 'Add to Library', exact: true }).click();
   await page.getByRole('button', { name: 'Done', exact: true }).click();
@@ -72,6 +87,7 @@ let browser, page;
   const linked = await api(`/projects/${saved.id}`);
   assert.equal(linked.id, saved.id); assert.equal(linked.started_at, saved.started_at);
   assert.equal(linked.yarns.length, 2); assert(linked.recipe_id);
+  assert.equal((await api(`/recipes/${linked.recipe_id}/knitting-tools`)).data.currentRow, 2);
   await api('/projects', 'POST', { name: 'QA repeat cardigan', recipe_id: linked.recipe_id });
   await page.locator('.project-open-recipe').click();
   await page.locator('.recipe-project-bar select').waitFor();
@@ -89,15 +105,53 @@ let browser, page;
   assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'Recipe context fits mobile');
   await page.waitForFunction(() => { const viewer = document.querySelector('.viewer')?.getBoundingClientRect(); return viewer && viewer.bottom <= innerHeight + 1; });
   await page.screenshot({ path: path.join(output, 'projects-linked-mobile.png'), fullPage: true, animations: 'disabled' });
-  await page.locator('.recipe-project-bar').getByRole('button', { name: 'Project details', exact: true }).click();
-  await page.locator('.project-overview').waitFor();
+  await api(`/recipes/${linked.recipe_id}/knitting-tools`, 'PUT', { data: { currentRow: 49, noteSheet: 'Shared recipe progress' } });
+  await page.reload();
+  await page.locator('.mobile-nav-back').click();
+  await page.locator('.project-workspace').waitFor();
+  await page.waitForFunction(() => document.querySelector('.kt-panel--embedded .kt-counter-number')?.textContent === '49');
+  // The compact popup can detach and reattach without losing shared tool progress.
+  await page.locator('.project-attach-recipe').click();
+  await page.getByRole('button', { name: 'Detach recipe', exact: true }).click();
+  await page.locator('.project-picker').waitFor({ state: 'detached' });
+  await page.waitForFunction(() => document.querySelector('.kt-panel--embedded .kt-counter-number')?.textContent === '49');
+  assert.equal((await api(`/projects/${saved.id}`)).recipe_id, null);
+  await page.locator('.project-attach-recipe').click();
+  await page.locator('.project-picker-recipe').first().click();
+  await page.locator('.project-picker-confirm').click();
+  await page.locator('.project-picker').waitFor({ state: 'detached' });
+  assert.equal((await api(`/projects/${saved.id}/knitting-tools`)).data.currentRow, 49);
+
   await page.setViewportSize({ width: 1440, height: 1000 });
 
-  await page.locator('.project-back').click();
+  await page.locator('.project-workspace-back').click();
   for (let i = 0; i < 3; i++) await api('/projects', 'POST', { name: ['QA socks for Alex', 'QA summer shawl', 'QA finished mittens'][i], started_at: '2026-01-01T12:00:00Z', finished_at: i === 2 ? new Date().toISOString() : null, yarns: [{ name: 'Wool', colour: 'Blue' }], tags: ['handmade'] });
   await page.reload();
   await page.locator('.projects-grid').waitFor();
   await page.screenshot({ path: path.join(output, 'projects-desktop.png'), fullPage: true, animations: 'disabled' });
+  const toolbarMetrics = () => page.locator('.collection-toolbar').evaluate(toolbar => {
+    const style = selector => { const element = toolbar.querySelector(selector), css = getComputedStyle(element); return {
+      background: css.backgroundColor, color: css.color, fontSize: css.fontSize, fontFamily: css.fontFamily,
+      fontWeight: css.fontWeight, borderRadius: css.borderRadius, paddingLeft: css.paddingLeft,
+      height: selector === '.collection-search' ? element.getBoundingClientRect().height : undefined,
+    }; };
+    return { heading: style('h1'), search: style('.collection-search'), input: style('.collection-search-input'), background: getComputedStyle(toolbar).backgroundColor };
+  });
+  for (const width of [320, 390, 768, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    const projectsMetrics = await toolbarMetrics();
+    await page.getByRole('button', { name: 'Recipes', exact: true }).first().click();
+    await page.locator('.library .collection-toolbar').waitFor();
+    await page.locator('.library .recipe-card-skeleton').first().waitFor({ state: 'detached' });
+    assert.deepEqual(await toolbarMetrics(), projectsMetrics, `Projects toolbar matches Recipes at ${width}`);
+    if (width === 390 || width === 1440) await page.screenshot({ path: path.join(output, `recipes-reference-${width}.png`), fullPage: true, animations: 'disabled' });
+    await page.getByRole('button', { name: 'Inventory', exact: true }).first().click();
+    await page.locator('.inv-page .collection-toolbar').waitFor();
+    assert.deepEqual(await toolbarMetrics(), projectsMetrics, `Projects toolbar matches Inventory at ${width}`);
+    await page.getByRole('button', { name: 'Projects', exact: true }).first().click();
+    await page.locator('.projects-grid').waitFor();
+  }
+
   for (const width of [320, 390, 430, 768, 1440]) {
     await page.setViewportSize({ width, height: 900 });
     assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `No overflow at ${width}`);
@@ -107,22 +161,49 @@ let browser, page;
       assert(await nav.locator('.mobile-nav-item-main').evaluateAll(buttons => buttons.every(b => b.getBoundingClientRect().width >= 44 && b.getBoundingClientRect().height >= 44)));
       if (width === 390) await page.screenshot({ path: path.join(output, 'projects-mobile.png'), fullPage: true, animations: 'disabled' });
     }
-    await page.locator('.project-details-link').first().click();
-    await page.locator('.project-overview').waitFor();
-    assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `No form overflow at ${width}`);
+    await page.locator('.project-card-open').first().click();
+    await page.locator('.project-workspace').waitFor();
+    assert.equal(await page.locator('.viewer').count(), 0, 'Card opens project workspace, even with a recipe');
+    await page.locator('.kt-panel--embedded .kt-counter-number').waitFor();
+    assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `No workspace overflow at ${width}`);
     if (width === 390) await page.screenshot({ path: path.join(output, 'projects-mobile-overview.png'), fullPage: true, animations: 'disabled' });
-    await page.locator('.project-back').click();
+    await page.locator('.project-attach-recipe').click();
+    await page.locator('.project-picker').waitFor();
+    await page.locator('.project-picker-results[aria-busy=false]').waitFor();
+    assert(await page.locator('.project-picker').evaluate(el => el.scrollWidth <= el.clientWidth), 'Attachment popup fits');
+    if (width === 320) await page.screenshot({ path: path.join(output, 'projects-mobile-picker.png'), fullPage: true, animations: 'disabled' });
+    await page.keyboard.press('Escape');
+    await page.locator('.project-picker').waitFor({ state: 'detached' });
+    await page.locator('.project-workspace-back').click();
     await page.locator('.projects-grid').waitFor();
+    // The explicit recipe shortcut returns to the list, rather than entering a project.
+    await page.locator('.project-details-link').first().click();
+    await page.locator('.viewer').waitFor();
+    await page.locator(width >= 900 ? '.viewer-back' : '.mobile-nav-back').click();
+    await page.locator('.projects-grid').waitFor();
+
   }
+  await page.setViewportSize({ width: 390, height: 900 });
+  await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+  const compact = page.locator('.collection-compact-search.visible');
+  await compact.waitFor();
+  await page.waitForFunction(() => { const bar = document.querySelector('.collection-compact-search.visible'); return bar && getComputedStyle(bar).opacity === '1'; });
+  assert(await compact.locator('.collection-compact-search-inner').evaluate(el => el.scrollWidth <= el.clientWidth));
+  await page.screenshot({ path: path.join(output, 'projects-mobile-compact.png'), fullPage: true, animations: 'disabled' });
+  await compact.locator('.collection-primary-action').click();
+  await page.getByLabel('Project name', { exact: true }).waitFor();
+  await page.locator('.project-back').click();
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await page.locator('.projects-grid').waitFor();
   await page.getByLabel('Status', { exact: true }).selectOption('finished');
   await page.getByRole('heading', { name: 'QA finished mittens', exact: true }).waitFor();
   await page.getByLabel('Status', { exact: true }).selectOption('all');
-  await page.getByLabel('Search', { exact: true }).fill('winter');
+  await page.locator('.collection-search-input').fill('winter');
   assert.equal(await page.locator('.project-card').count(), 1);
   await page.reload();
-  await page.getByLabel('Search', { exact: true }).waitFor();
-  assert.equal(await page.getByLabel('Search', { exact: true }).inputValue(), 'winter');
-  await page.getByLabel('Search', { exact: true }).fill('');
+  await page.locator('.collection-search-input').waitFor();
+  assert.equal(await page.locator('.collection-search-input').inputValue(), 'winter');
+  await page.locator('.collection-search-input').fill('');
   for (const theme of ['dark', 'light']) {
     await api('/auth/settings', 'PUT', { theme, language: 'de', currency: 'NOK', colour_theme: 'terracotta', background: 'default' });
     await page.reload();
@@ -132,6 +213,16 @@ let browser, page;
     await page.screenshot({ path: path.join(output, `projects-${theme}-de.png`), fullPage: true, animations: 'disabled' });
   }
   await api('/auth/settings', 'PUT', { theme: 'light', language: 'en', currency: 'NOK', colour_theme: 'terracotta', background: 'floral' });
+  // Failed loads must not autosave an empty state over saved recipe progress.
+  await api('/auth/navigation-progress', 'PUT', { activeView: 'projects', projectId: saved.id });
+  const toolsRoute = `**/api/recipes/${linked.recipe_id}/knitting-tools`;
+  await page.route(toolsRoute, route => route.request().method() === 'GET' ? route.fulfill({ status: 503, json: { detail: 'Injected load failure' } }) : route.continue());
+  await page.reload();
+  await page.locator('.kt-panel--embedded .kt-error').waitFor();
+  assert.equal((await api(`/projects/${saved.id}/knitting-tools`)).data.currentRow, 49);
+  await page.unroute(toolsRoute);
+  await page.locator('.kt-panel--embedded .kt-error button').click();
+  await page.waitForFunction(() => document.querySelector('.kt-panel--embedded .kt-counter-number')?.textContent === '49');
   const secondAccount = { username: 'projects-qa-reader', password: 'DisposableProjectsReader-5088!' };
   if (!(await api('/admin/users')).some(u => u.username === secondAccount.username)) await api('/admin/users', 'POST', secondAccount);
   await api('/auth/logout', 'POST');
@@ -141,9 +232,10 @@ let browser, page;
   await assert.rejects(() => api(`/projects/${saved.id}`, 'PUT', { name: 'Forbidden' }), /403/);
   await api('/auth/navigation-progress', 'PUT', { activeView: 'projects', projectId: saved.id });
   await page.reload();
-  await page.getByLabel('Project name', { exact: true }).waitFor();
-  assert(await page.getByLabel('Project name', { exact: true }).isDisabled());
+  await page.locator('.project-workspace').waitFor();
+  assert.equal(await page.locator('.project-edit').count(), 0);
+  assert.equal(await page.locator('.project-attach-recipe').count(), 0);
   assert.equal(await page.locator('.project-delete').count(), 0);
   assert.deepEqual(errors, []);
-  console.log('PASS authenticated Projects creation, multiple yarns, finish/reopen, upload/linking, recipe context, duplicates, filters, restoration, mobile/desktop, and translated light/dark layouts');
+  console.log('PASS matching Projects/Recipes/Inventory toolbars, compact mobile search/add, authenticated Projects creation, multiple yarns, finish/reopen, attachment popup, standalone/shared tools, project-first navigation and Back destinations, duplicates, filters, restoration, mobile/desktop, and translated light/dark layouts');
 })().catch(async error => { console.error(error); if (page) { await page.screenshot({ path: path.join(output, 'projects-failure.png'), fullPage: true, animations: 'disabled' }); console.error((await page.locator('body').innerText()).slice(0, 2500)); } process.exitCode = 1; }).finally(async () => { await browser?.close(); });

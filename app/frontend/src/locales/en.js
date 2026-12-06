@@ -9,6 +9,21 @@ export const language = {
 };
 
 const en = {
+    projectPreviousPage: "Previous page",
+    projectNextPage: "Next page",
+
+    projectPickerEmpty: "No recipes found.",
+    projectDetachRecipe: "Detach recipe",
+    projectChangeRecipe: "Change recipe",
+
+    projectOpen: "Open project",
+    projectTools: "Project tools",
+    projectToolsRecipeHint: "These tools are shared with the attached recipe.",
+    projectToolsStandaloneHint: "Your counters, calculations and tool notes are saved for this project.",
+    projectToolNotesPlaceholder: "Write notes for this project…",
+    projectOpenRecipe: "Open recipe",
+    projectAttachRecipe: "Attach a recipe",
+
     projectsTitle: "Projects",
     projectElapsed: "Time elapsed",
     projectDetails: "Project details",

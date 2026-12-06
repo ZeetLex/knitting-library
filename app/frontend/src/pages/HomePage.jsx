@@ -113,7 +113,7 @@ function HomeProjectPanel({ onOpenProject, panelKey, panel, loading, onOpenRecip
           Array.from({ length: 3 }).map((_, i) => <div key={i} className="home-card-skeleton skeleton" />)
         ) : panel.items.length > 0 ? (
           panel.items.slice(0, 6).map(recipe => recipe.started_at ? (
-            <ProjectCard key={recipe.id} project={recipe} onOpen={onOpenProject} onDetails={p => onOpenProject({ ...p, recipe: null })} />
+            <ProjectCard key={recipe.id} project={recipe} onOpen={onOpenProject} onOpenRecipe={project => onOpenRecipe(project.recipe.id, 'original', project, { view: 'home', projectId: null })} />
           ) : (
             <MiniRecipeCard
               key={recipe.id}

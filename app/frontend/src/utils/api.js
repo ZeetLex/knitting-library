@@ -1221,3 +1221,16 @@ export async function projectRequest(path = '', method = 'GET', body) {
   return data;
 }
 export const fetchProjects = () => projectRequest();
+
+export async function fetchProjectKnittingTools(projectId) {
+  return projectRequest(`/${projectId}/knitting-tools`);
+}
+export async function saveProjectKnittingTools(projectId, data, { keepalive = false } = {}) {
+  const response = await fetch(`${API_BASE}/projects/${projectId}/knitting-tools`, {
+    method: 'PUT', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ data, recipe_id: null }), keepalive,
+  });
+  const result = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(result.detail || 'Failed to save project tools');
+  return result;
+}
