@@ -234,7 +234,11 @@ Image recipes include tools for crop, rotate, reorder, cover selection, and pers
 
 ## Text Recognition And Review
 
-Recipe pages can have a shared editable text version generated from scanned recipe images. Open a recipe, switch from **Original** to **Text version**, then create, edit, save, or regenerate the transcription.
+Recipe pages can have a shared editable text version generated from scanned recipe images. Open **Text version** to start recognition and follow page progress. When recognition finishes, review opens in the same tab. There is no separate Review tab.
+
+Compare each page with its original, correct the text, and use **Review tools** to add diagrams or legends. On phones, switch between Text, Original and Compare. Navigation saves the current page; **Do later** saves your place. You can accept pages individually or finish early after confirming any unchecked pages.
+
+After finishing, Text version displays the saved, editable OCR text. Its **AI** button shows generation details and lets you delete the shared text and its review data, with confirmation. Original files, Guided content and project progress remain. Deleting returns to the start screen; stop pending OCR work before resetting.
 
 Text recognition is configured by an admin under **Settings -> Admin -> AI / Text recognition**. The beta workflow uses a vision-capable OpenAI-compatible model and sends each recipe image or PDF page directly to AI for plain text transcription, one page at a time. Results are stored beside the matching original image for review.
 

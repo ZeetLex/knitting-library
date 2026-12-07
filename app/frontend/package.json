@@ -30,6 +30,7 @@
     "preview": "vite preview",
     "test:viewer": "node --test src/utils/recipeToolbar.test.mjs src/utils/viewerResume.test.mjs src/utils/readerPolicy.test.mjs src/utils/projectTime.test.mjs",
     "test:viewer:browser": "node scripts/test-recipe-toolbar-browser.cjs",
+    "test:text:browser": "node scripts/test-text-workflow-browser.cjs",
     "test:navigation:browser": "node scripts/test-mobile-navigation-browser.cjs",
     "test:projects:browser": "node scripts/test-projects-browser.cjs",
     "test:guided": "node --test src/guided/units.test.mjs",

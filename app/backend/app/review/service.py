@@ -235,6 +235,12 @@ async def _create_review_session_from_ai_pages(
     now = datetime.utcnow().isoformat()
     session_id = str(uuid.uuid4())
     conn = get_db()
+    conn.execute("BEGIN IMMEDIATE")
+    if job_id:
+        job = conn.execute("SELECT status FROM ai_text_jobs WHERE id=?", (job_id,)).fetchone()
+        if not job or job["status"] != "running":
+            conn.close()
+            raise HTTPException(status_code=409, detail="Text generation was stopped")
     conn.execute(
         "UPDATE recipe_review_sessions SET status='cancelled', updated_at=? WHERE recipe_id=? AND status IN ('ready_to_review','in_review','paused')",
         (now, recipe_id)
@@ -280,10 +286,19 @@ def _delete_review_session_assets(recipe_id: str, session_id: str) -> None:
 
 def _complete_review_session(session_id: str, username: str) -> dict:
     conn = get_db()
+    conn.execute("BEGIN IMMEDIATE")
     session = conn.execute("SELECT * FROM recipe_review_sessions WHERE id=?", (session_id,)).fetchone()
     if not session:
         conn.close()
         raise HTTPException(status_code=404, detail="Review session not found")
+    if session["status"] not in {"ready_to_review", "in_review", "paused"}:
+        conn.close()
+        raise HTTPException(status_code=409, detail="Review session is no longer active")
+    if session["job_id"]:
+        job = conn.execute("SELECT status FROM ai_text_jobs WHERE id=?", (session["job_id"],)).fetchone()
+        if job and job["status"] == "cancelled":
+            conn.close()
+            raise HTTPException(status_code=409, detail="Text generation was stopped")
     recipe_id = session["recipe_id"]
     pages = conn.execute("SELECT * FROM recipe_review_pages WHERE session_id=? ORDER BY page_order", (session_id,)).fetchall()
     diagrams = conn.execute("SELECT * FROM recipe_review_diagrams WHERE session_id=? ORDER BY page_key, created_at", (session_id,)).fetchall()
@@ -329,7 +344,9 @@ def _complete_review_session(session_id: str, username: str) -> dict:
 def get_recipe_review_session(recipe_id: str, current_user: dict = Depends(get_current_user)):
     conn = get_db()
     row = conn.execute(
-        "SELECT * FROM recipe_review_sessions WHERE recipe_id=? AND status IN ('ready_to_review','in_review','paused') ORDER BY updated_at DESC LIMIT 1",
+        "SELECT * FROM recipe_review_sessions WHERE recipe_id=? AND status IN ('ready_to_review','in_review','paused') "
+        "AND (job_id='' OR job_id IS NULL OR NOT EXISTS (SELECT 1 FROM ai_text_jobs j WHERE j.id=job_id AND j.status='cancelled')) "
+        "ORDER BY updated_at DESC LIMIT 1",
         (recipe_id,)
     ).fetchone()
     if not row:
@@ -364,17 +381,26 @@ def save_review_page(session_id: str, page_id: str, data: dict = Body(...), curr
     status = status if status in {"draft", "accepted"} else "draft"
     now = datetime.utcnow().isoformat()
     conn = get_db()
+    conn.execute("BEGIN IMMEDIATE")
+    session = conn.execute("SELECT status FROM recipe_review_sessions WHERE id=?", (session_id,)).fetchone()
+    if not session or session["status"] not in {"ready_to_review", "in_review", "paused"}:
+        conn.close()
+        raise HTTPException(status_code=409, detail="Review session is no longer active")
     page = conn.execute("SELECT * FROM recipe_review_pages WHERE id=? AND session_id=?", (page_id, session_id)).fetchone()
     if not page:
         conn.close()
         raise HTTPException(status_code=404, detail="Review page not found")
+    current_order = data.get("current_page_order") or page["page_order"]
+    if not conn.execute("SELECT id FROM recipe_review_pages WHERE session_id=? AND page_order=?", (session_id, current_order)).fetchone():
+        conn.close()
+        raise HTTPException(status_code=400, detail="Invalid review page")
     conn.execute(
         "UPDATE recipe_review_pages SET reviewed_text=?, status=?, updated_at=? WHERE id=?",
         (text, status, now, page_id)
     )
     conn.execute(
         "UPDATE recipe_review_sessions SET status='in_review', current_page_order=?, updated_at=? WHERE id=? AND status!='completed'",
-        (page["page_order"], now, session_id)
+        (current_order, now, session_id)
     )
     conn.commit()
     row = conn.execute("SELECT * FROM recipe_review_sessions WHERE id=?", (session_id,)).fetchone()
@@ -422,6 +448,7 @@ def cancel_review_session(session_id: str, current_user: dict = Depends(get_curr
 def complete_review_session(session_id: str, current_user: dict = Depends(get_current_user)):
     data = _complete_review_session(session_id, current_user["username"])
     data["exists"] = True
+    data["text_version"] = get_recipe_text_version(data["recipe_id"], current_user)
     return data
 
 

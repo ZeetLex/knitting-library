@@ -1,9 +1,10 @@
+import TextVersionWorkflow from '../components/TextVersionWorkflow';
 import GuidedPanel from '../guided/GuidedPanel';
 import useGuidedStatus from '../guided/useGuidedStatus';
 import React, { useState, useEffect, useLayoutEffect, useRef, useCallback } from 'react';
 import { ListChecks, ArrowLeft, ChevronLeft, ChevronRight, ChevronUp, ChevronDown, ZoomIn, ZoomOut, Maximize2, Pencil, Trash2, Tag, FolderOpen, X, Image as LucideImage, Download, GripVertical, RotateCw, RotateCcw, Scissors, ImagePlus, SlidersHorizontal, FileText, Info, Sparkles, Save, Grid3X3, CheckCircle2, Clock3, Minus, Plus, Wrench } from 'lucide-react';
 import { useApp } from '../utils/AppContext';
-import { fetchRecipe, deleteRecipe, updateRecipe, pdfUrl, imageUrl, fetchPdfPages, convertPdf, convertImagesToPdf, pdfPageUrl, setThumbnail, thumbnailUrl, downloadUrl, rotateImage, deleteRecipeImage, cropImage, addImagesToRecipe, adjustImage, restoreOriginalImage, fetchTextVersion, fetchViewerProgress, saveViewerProgress as saveViewerProgressApi, saveTextVersion, createTextVersionJob, fetchReviewSession, fetchWorkQueue, saveReviewPage, pauseReviewSession, cancelReviewSession, completeReviewSession, createReviewDiagram, createReviewLegend, reviewAssetUrl } from '../utils/api';
+import { fetchRecipe, deleteRecipe, updateRecipe, pdfUrl, imageUrl, fetchPdfPages, convertPdf, convertImagesToPdf, pdfPageUrl, setThumbnail, thumbnailUrl, downloadUrl, rotateImage, deleteRecipeImage, cropImage, addImagesToRecipe, adjustImage, restoreOriginalImage, fetchTextVersion, fetchViewerProgress, saveViewerProgress as saveViewerProgressApi, createTextVersionJob, saveReviewPage, pauseReviewSession, cancelReviewSession, completeReviewSession, createReviewDiagram, createReviewLegend, reviewAssetUrl } from '../utils/api';
 import { clampIndex, createLatestPayloadThrottle, mergeLocalViewerPresentation, normalizeViewerResume, pdfPagesReadyForAnchor, pdfScrollTopForAnchor, readViewerResume, recipeViewAvailability, resolveRecipeSourceMode, resolveViewerResume, viewerResumeKey } from '../utils/viewerResume.mjs';
 import { ImageAnnotationCanvas } from '../components/AnnotationCanvas';
 import ProjectStatus from '../components/ProjectStatus';
@@ -14,7 +15,7 @@ import CropModal from '../components/CropModal';
 import ReorderModal from '../components/ReorderModal';
 import ImageAdjustPanel from '../components/ImageAdjustPanel';
 import RepairPdfModal from '../components/RepairPdfModal';
-import RecipeReader, { RecipeTextEditor } from '../components/RecipeReader';
+import { RecipeTextEditor } from '../components/RecipeReader';
 import TaxonomyField from '../components/TaxonomyManager';
 import { getLanguageLocale } from '../utils/translations';
 import './RecipeViewer.css';
@@ -81,7 +82,7 @@ export default function RecipeViewer({ recipeId, selectedProjectId, projectBar, 
   const [textVersion, setTextVersion] = useState(null);
   const [aiEnabled, setAiEnabled] = useState(false);
   const guidedStatus = useGuidedStatus();
-  const hasGuided = !!(guidedStatus?.enabled || guidedStatus?.has_saved_guides);
+  const hasGuided = true;
   const { showText: showTextView } = recipeViewAvailability(viewMode, aiEnabled, !!textVersion?.exists, hasGuided);
   const [textLoading, setTextLoading] = useState(false);
   const [reviewSession, setReviewSession] = useState(null);
@@ -466,15 +467,6 @@ export default function RecipeViewer({ recipeId, selectedProjectId, projectBar, 
     const availableMode = recipeViewAvailability(viewMode, aiEnabled, !!textVersion?.exists, hasGuided).viewMode;
     if (availableMode !== viewMode) setViewMode(availableMode);
   }, [loading, aiEnabled, textVersion?.exists, viewMode, hasGuided, guidedStatus]);
-
-  useEffect(() => {
-    if (loading || !aiEnabled || viewMode !== 'review') return;
-    setReviewLoading(true);
-    fetchReviewSession(recipeId)
-      .then(setReviewSession)
-      .catch(() => setReviewSession({ exists: false, error: true }))
-      .finally(() => setReviewLoading(false));
-  }, [recipeId, viewMode, loading, aiEnabled]);
 
   const capturePdfAnchor = useCallback(() => {
     const container = pdfPagesRef.current;
@@ -881,7 +873,8 @@ export default function RecipeViewer({ recipeId, selectedProjectId, projectBar, 
     </div>
   );
 
-  const readingToolbar = !fullscreen && viewMode !== 'review' ? (
+  const reviewActive = viewMode === 'text' && !!reviewSession?.exists;
+  const readingToolbar = !fullscreen ? (
     <RecipeToolbar recipe={recipe} showText={showTextView} showGuided={hasGuided}
       activeView={['text','guided'].includes(viewMode) ? viewMode : sourceMode || 'original'}
       onSelect={view => {
@@ -895,7 +888,7 @@ export default function RecipeViewer({ recipeId, selectedProjectId, projectBar, 
   ) : null;
 
   return (
-    <div className={`viewer ${viewMode === 'review' ? 'viewer--review-mode' : ''} ${viewMode === 'review' && reviewSession?.exists ? 'viewer--review-active' : ''} ${mobileImageEditing ? 'viewer--mobile-editing' : ''} ${mobileImagesVisible ? 'viewer--mobile-images-visible' : ''} ${mobilePanel ? 'viewer--mobile-panel-open' : ''} ${toolOpen ? 'viewer--tool-open' : ''} ${desktopInfoOpen && viewMode !== 'guided' ? '' : 'viewer--info-collapsed'}`}>
+    <div className={`viewer ${reviewActive ? 'viewer--review-mode' : ''} ${reviewActive ? 'viewer--review-active' : ''} ${mobileImageEditing ? 'viewer--mobile-editing' : ''} ${mobileImagesVisible ? 'viewer--mobile-images-visible' : ''} ${mobilePanel ? 'viewer--mobile-panel-open' : ''} ${toolOpen ? 'viewer--tool-open' : ''} ${desktopInfoOpen && viewMode !== 'guided' && !reviewActive ? '' : 'viewer--info-collapsed'}`}>
       {projectBar}
       <div className="viewer-topbar">
         <button className="viewer-back" onClick={onBack}>
@@ -955,6 +948,7 @@ export default function RecipeViewer({ recipeId, selectedProjectId, projectBar, 
           <LucideImage size={16} />
           <span>{t('originalView')}</span>
         </button>
+        {hasGuided && <button className={`viewer-mode-tab ${viewMode === 'guided' ? 'active' : ''}`} role="tab" aria-selected={viewMode === 'guided'} onClick={() => updateViewMode('guided')}><ListChecks size={16} /><span>{t('guidedTab')}</span></button>}
         {showTextView && <>
         <button
           className={`viewer-mode-tab ${viewMode === 'text' ? 'active' : ''}`}
@@ -966,16 +960,6 @@ export default function RecipeViewer({ recipeId, selectedProjectId, projectBar, 
           <span>{t('textVersion')}</span>
         </button>
         </>}
-        {hasGuided && <button className={`viewer-mode-tab ${viewMode === 'guided' ? 'active' : ''}`} role="tab" aria-selected={viewMode === 'guided'} onClick={() => updateViewMode('guided')}><ListChecks size={16} /><span>{t('guidedTab')}</span></button>}
-        {aiEnabled && <button
-          className={`viewer-mode-tab viewer-mode-tab--review ${viewMode === 'review' ? 'active' : ''}`}
-          onClick={() => updateViewMode('review')}
-          role="tab"
-          aria-selected={viewMode === 'review'}
-        >
-          <CheckCircle2 size={16} />
-          <span>{t('reviewText')}</span>
-        </button>}
       </div>}
 
       {viewMode === 'original' && recipe.file_type === 'images' && recipe.has_pdf && recipe.has_images && (
@@ -1000,40 +984,18 @@ export default function RecipeViewer({ recipeId, selectedProjectId, projectBar, 
       <div className="viewer-body">
         <div className="viewer-content">
           {viewMode === 'guided' ? (<GuidedPanel readingToolbar={readingToolbar} recipeId={recipeId} recipe={recipe} onSourcePage={page => { guidedSourcePage.current = page; setImageIndex(Math.max(0, page - 1)); updateViewMode('original'); }} />) : viewMode === 'text' ? (
-            <TextVersionPanel
-              t={t}
-              recipeId={recipeId}
-              language={language}
-              aiEnabled={aiEnabled}
-              textVersion={textVersion}
-              setTextVersion={setTextVersion}
-              loading={textLoading}
-              setLoading={setTextLoading}
-              onTextJobQueued={onTextJobQueued}
-              onReviewReady={(session) => {
-                setReviewSession(session);
-                updateViewMode('review');
-              }}
-              readingToolbar={readingToolbar}
-              panelRef={textPanelRef}
-              onPanelScroll={handleTextPanelScroll}
-            />
-          ) : viewMode === 'review' ? (
-            <ReviewSessionPanel
-              t={t}
-              recipe={recipe}
-              recipeId={recipeId}
-              language={language}
-              session={reviewSession}
-              setSession={setReviewSession}
-              loading={reviewLoading}
-              setLoading={setReviewLoading}
-              onTextJobQueued={onTextJobQueued}
-              onCompleted={(textVersionResult) => {
-                setTextVersion(textVersionResult || null);
-                updateViewMode('text');
-                onTextJobQueued?.();
-              }}
+            <TextVersionWorkflow key={recipeId}
+              t={t} recipeId={recipeId} language={language} aiEnabled={aiEnabled}
+              textVersion={textVersion} setTextVersion={setTextVersion} loading={textLoading}
+              readingToolbar={readingToolbar} panelRef={textPanelRef} onPanelScroll={handleTextPanelScroll}
+              session={reviewSession} setSession={setReviewSession} onTextJobQueued={onTextJobQueued}
+              renderLegacy={() => <MarkdownView content={textVersion?.content_markdown || ""} />}
+              renderReview={() => <ReviewSessionPanel key={reviewSession.id}
+                t={t} recipe={recipe} recipeId={recipeId} language={language}
+                session={reviewSession} setSession={setReviewSession} loading={false} setLoading={setReviewLoading}
+                onTextJobQueued={onTextJobQueued}
+                onCompleted={text => { setTextVersion(text); setReviewSession({ exists: false, id: reviewSession.id }); onTextJobQueued?.(); }}
+              />}
             />
           ) : sourceMode === 'pdf' && (recipe.has_pdf || recipe.file_type === 'pdf') ? (
             <div className={`pdf-container ${fullscreen ? 'pdf-fullscreen' : ''}`}>
@@ -1439,7 +1401,7 @@ export default function RecipeViewer({ recipeId, selectedProjectId, projectBar, 
               </button>
               {aiEnabled && <button
                 className="mobile-action-row"
-                onClick={() => { updateViewMode('review'); setMobilePanel(null); }}
+                onClick={() => { updateViewMode('text'); setMobilePanel(null); }}
               >
                 <CheckCircle2 size={19} />
                 <span>{t('reviewOcrText') || t('reviewText') || 'Review AI scan'}</span>
@@ -1594,15 +1556,26 @@ function cleanReviewDraftText(text) {
     .trim();
 }
 
+function ReviewFinishDialog({ t, count, busy, onClose, onConfirm }) {
+  const ref = useRef(null);
+  useEffect(() => { ref.current.showModal(); }, []);
+  return <dialog ref={ref} className="ocr-dialog" aria-labelledby="ocr-finish-title" onCancel={e => { e.preventDefault(); onClose(); }}>
+    <h2 id="ocr-finish-title">{t('completeReview')}</h2><p>{t('ocrUncheckedConfirm').replace('{count}', count)}</p>
+    <div className="ocr-actions"><button className="btn-secondary" disabled={busy} onClick={onClose}>{t('cancel')}</button><button className="btn-primary" disabled={busy} onClick={onConfirm}>{t('completeReview')}</button></div>
+  </dialog>;
+}
+
 function ReviewSessionPanel({ t, recipe, recipeId, language, session, setSession, loading, setLoading, onTextJobQueued, onCompleted }) {
-  const [pageIndex, setPageIndex] = useState(0);
+  const [pageIndex, setPageIndex] = useState(() => Math.max(0, (session?.pages || []).findIndex(page => page.page_order === session.current_page_order)));
+  const [mobileView, setMobileView] = useState('text');
+  const [toolsOpen, setToolsOpen] = useState(false);
+  const [finishConfirm, setFinishConfirm] = useState(false);
+  const [paused, setPaused] = useState(session?.status === 'paused');
   const [draft, setDraft] = useState('');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [assetMode, setAssetMode] = useState(null);
-  const [mobileSplit, setMobileSplit] = useState(50);
   const [mobileImageZoom, setMobileImageZoom] = useState(1);
-  const reviewBodyRef = useRef(null);
 
   const pages = session?.pages || [];
   const page = pages[Math.min(pageIndex, Math.max(0, pages.length - 1))];
@@ -1616,26 +1589,8 @@ function ReviewSessionPanel({ t, recipe, recipeId, language, session, setSession
   const pageSrc = page ? reviewPageImageSrc(recipe, recipeId, page.page_key) : '';
   const resetToRaw = () => setDraft(cleanReviewDraftText(sourceText));
 
-  const goPreviousPage = () => setPageIndex(i => Math.max(0, i - 1));
-  const goNextPage = () => setPageIndex(i => Math.min(pages.length - 1, i + 1));
-
-  const updateMobileSplit = (clientY) => {
-    const body = reviewBodyRef.current;
-    if (!body) return;
-    const rect = body.getBoundingClientRect();
-    const raw = ((clientY - rect.top) / rect.height) * 100;
-    setMobileSplit(Math.min(100, Math.max(0, raw)));
-  };
-
-  const startMobileSplitDrag = (event) => {
-    updateMobileSplit(event.clientY);
-    event.currentTarget.setPointerCapture?.(event.pointerId);
-  };
-
-  const moveMobileSplitDrag = (event) => {
-    if (!event.currentTarget.hasPointerCapture?.(event.pointerId)) return;
-    updateMobileSplit(event.clientY);
-  };
+  const goPreviousPage = async () => { const target = Math.max(0, pageIndex - 1); if (await savePage(page?.status || 'draft', false, target)) setPageIndex(target); };
+  const goNextPage = async () => { const target = Math.min(pages.length - 1, pageIndex + 1); if (await savePage(page?.status || 'draft', false, target)) setPageIndex(target); };
 
   const queueScan = async () => {
     setLoading(true); setError('');
@@ -1650,11 +1605,11 @@ function ReviewSessionPanel({ t, recipe, recipeId, language, session, setSession
     }
   };
 
-  const savePage = async (status = 'draft', moveNext = false) => {
+  const savePage = async (status = 'draft', moveNext = false, targetIndex = pageIndex) => {
     if (!session?.id || !page?.id) return null;
     setSaving(true); setError('');
     try {
-      const updated = await saveReviewPage(session.id, page.id, draft, status);
+      const updated = await saveReviewPage(session.id, page.id, draft, status, pages[moveNext ? Math.min(pageIndex + 1, pages.length - 1) : targetIndex]?.page_order);
       setSession(updated);
       if (moveNext && pageIndex < pages.length - 1) setPageIndex(i => i + 1);
       return updated;
@@ -1668,9 +1623,9 @@ function ReviewSessionPanel({ t, recipe, recipeId, language, session, setSession
 
   const pause = async () => {
     if (!session?.id) return;
-    await savePage('draft');
-    await pauseReviewSession(session.id).catch(() => {});
-    onTextJobQueued?.();
+    if (!await savePage(page?.status || 'draft')) return;
+    try { setSession(await pauseReviewSession(session.id)); setPaused(true); onTextJobQueued?.(); }
+    catch (e) { setError(e.message); }
   };
 
   const cancel = async () => {
@@ -1678,7 +1633,7 @@ function ReviewSessionPanel({ t, recipe, recipeId, language, session, setSession
     setSaving(true);
     try {
       await cancelReviewSession(session.id);
-      setSession({ exists: false });
+      setSession({ exists: false, id: session.id });
       onTextJobQueued?.();
     } catch (e) {
       setError(e.message || 'Failed to cancel review');
@@ -1687,13 +1642,15 @@ function ReviewSessionPanel({ t, recipe, recipeId, language, session, setSession
     }
   };
 
-  const complete = async () => {
-    if (!session?.id) return;
-    await savePage('accepted');
+  const complete = async (confirmed = false) => {
+    if (!session?.id || saving) return;
+    const unchecked = pages.filter(item => item.id !== page?.id && item.status !== 'accepted').length;
+    if (unchecked && !confirmed) { setFinishConfirm(true); return; }
+    if (!await savePage('accepted')) return;
     setSaving(true); setError('');
     try {
-      await completeReviewSession(session.id);
-      const text = await fetchTextVersion(recipeId).catch(() => null);
+      const result = await completeReviewSession(session.id);
+      const text = result.text_version || await fetchTextVersion(recipeId);
       onCompleted?.(text);
     } catch (e) {
       setError(e.message || 'Failed to complete review');
@@ -1777,40 +1734,29 @@ function ReviewSessionPanel({ t, recipe, recipeId, language, session, setSession
   }
 
   return (
-    <div className="review-panel">
+    <div className={`review-panel ocr-review ocr-review--${mobileView}`} data-recipe-editor-scope>
+      <div className="ocr-review-heading"><span><FileText size={18} />{t('textVersion')}</span><strong>{t('ocrReviewStep')}</strong></div>
       <div className="review-topbar">
         <div>
           <h2>{t('reviewText')}</h2>
           <p>{pages.length ? `${pageIndex + 1} / ${pages.length} · ${session.accepted_count || 0} ${t('reviewPagesAccepted')}` : ''}</p>
         </div>
         <div className="review-actions">
-          <button className="btn-secondary" onClick={cancel} disabled={saving}>{t('cancel') || 'Cancel'}</button>
+          <button className="btn-secondary" onClick={() => setToolsOpen(value => !value)} aria-expanded={toolsOpen}><Wrench size={16} />{t('ocrTools')}</button>
           <button className="btn-secondary" onClick={pause} disabled={saving}>{t('doLater')}</button>
-          <button className="btn-secondary btn-icon-label" onClick={() => setAssetMode('legend')} disabled={!page || saving}>
-            <Scissors size={15} />{t('cropLegend')}
-          </button>
-          <button className="btn-primary btn-icon-label review-insert-diagram" onClick={() => setAssetMode('diagram')} disabled={!page || saving}>
-            <Grid3X3 size={16} />{t('insertDiagram')}
-          </button>
+          <button className="btn-secondary" onClick={cancel} disabled={saving}>{t('cancel')}</button>
         </div>
       </div>
-      {error && <p className="status-error">{error}</p>}
-      {page && (
-        <button
-          className="review-mobile-diagram-btn"
-          onClick={() => setAssetMode('diagram')}
-          disabled={!page || saving}
-          aria-label={t('insertDiagram')}
-        >
-          <Grid3X3 size={16} />
-          <span>{t('insertDiagram')}</span>
-        </button>
-      )}
+      {toolsOpen && <div className="ocr-review-tools"><button className="btn-secondary" onClick={() => setAssetMode('legend')} disabled={saving}><Scissors size={16} />{t('cropLegend')}</button><button className="btn-secondary" onClick={() => setAssetMode('diagram')} disabled={saving}><Grid3X3 size={16} />{t('insertDiagram')}</button></div>}
+      {paused && <div className="ocr-paused"><p>{t('ocrPausedHint')}</p><button className="btn-primary" onClick={() => setPaused(false)}>{t('ocrContinueReview')}</button></div>}
+      {error && <p className="status-error" role="alert">{error}</p>}
+      <div className="ocr-review-switch" role="group" aria-label={t('ocrReviewView')}>
+        {['text', 'original', 'compare'].map(mode => <button key={mode} className="btn-secondary" aria-pressed={mobileView === mode} onClick={() => setMobileView(mode)}>{t({ text: 'textVersion', original: 'ocrOriginal', compare: 'ocrCompare' }[mode])}</button>)}
+      </div>
+      {finishConfirm && <ReviewFinishDialog t={t} count={pages.filter(item => item.id !== page?.id && item.status !== 'accepted').length} busy={saving} onClose={() => setFinishConfirm(false)} onConfirm={() => { setFinishConfirm(false); complete(true); }} />}
       {page && (
         <div
           className="review-body"
-          ref={reviewBodyRef}
-          style={{ '--review-mobile-image-size': `${mobileSplit}%` }}
         >
           <div className="review-page-side">
             <div className="review-page-image-label">
@@ -1847,18 +1793,16 @@ function ReviewSessionPanel({ t, recipe, recipeId, language, session, setSession
             role="separator"
             aria-orientation="horizontal"
             aria-label={t('resize') || 'Resize panes'}
-            onPointerDown={startMobileSplitDrag}
-            onPointerMove={moveMobileSplitDrag}
           >
             <span />
           </div>
           <div className="review-text-side" data-recipe-editor-scope>
             <div className="review-page-nav">
-              <button className="btn-secondary" data-recipe-leave onClick={goPreviousPage} disabled={pageIndex === 0 || saving}>
+              <button className="btn-secondary" onClick={goPreviousPage} disabled={pageIndex === 0 || saving}>
                 <ChevronLeft size={15} />{t('previous') || 'Previous'}
               </button>
               <span>{page.page_key}</span>
-              <button className="btn-secondary" data-recipe-leave onClick={goNextPage} disabled={pageIndex >= pages.length - 1 || saving}>
+              <button className="btn-secondary" onClick={goNextPage} disabled={pageIndex >= pages.length - 1 || saving}>
                 {t('next') || 'Next'}<ChevronRight size={15} />
               </button>
             </div>
@@ -1881,7 +1825,7 @@ function ReviewSessionPanel({ t, recipe, recipeId, language, session, setSession
               </div>
             </div>
             <div data-recipe-editor-scope>
-              <RecipeTextEditor className="review-textarea" value={draft} onChange={setDraft}
+              <RecipeTextEditor initialPreview={false} className="review-textarea" value={draft} onChange={setDraft}
                 navigationKey={page?.id} dirty={draft !== cleanReviewDraftText(page?.reviewed_text || page?.source_text || page?.ocr_text || '')} />
             </div>
             {(page.diagrams?.length > 0 || page.legends?.length > 0) && (
@@ -1895,7 +1839,7 @@ function ReviewSessionPanel({ t, recipe, recipeId, language, session, setSession
               <button className="btn-primary" onClick={() => savePage('accepted', true)} disabled={saving}>
                 <CheckCircle2 size={15} />{pageIndex >= pages.length - 1 ? t('acceptPage') : t('acceptNext')}
               </button>
-              <button className="btn-primary" onClick={complete} disabled={saving || !pages.length}>
+              <button className="btn-primary" onClick={() => complete()} disabled={saving || !pages.length}>
                 {t('completeReview')}
               </button>
             </div>
@@ -1904,14 +1848,14 @@ function ReviewSessionPanel({ t, recipe, recipeId, language, session, setSession
       )}
       {page && (
         <div className="review-mobile-page-nav" aria-label={t('pageNavigation') || 'Page navigation'}>
-          <button data-recipe-leave onClick={goPreviousPage} disabled={pageIndex === 0 || saving} aria-label={t('previous') || 'Previous'}>
+          <button onClick={goPreviousPage} disabled={pageIndex === 0 || saving} aria-label={t('previous') || 'Previous'}>
             <ChevronLeft size={18} />
           </button>
           <span>
             {pages.length ? `${t('pdfPage') || 'Page'} ${pageIndex + 1} / ${pages.length}` : t('pdfPage') || 'Page'}
             {page.page_key ? ` · ${page.page_key}` : ''}
           </span>
-          <button data-recipe-leave onClick={goNextPage} disabled={pageIndex >= pages.length - 1 || saving} aria-label={t('next') || 'Next'}>
+          <button onClick={goNextPage} disabled={pageIndex >= pages.length - 1 || saving} aria-label={t('next') || 'Next'}>
             <ChevronRight size={18} />
           </button>
         </div>
@@ -2180,161 +2124,6 @@ function ReviewAssetModal({ t, mode, imageSrc, onClose, onSave }) {
   );
 }
 
-function TextVersionPanel({ readingToolbar, t, recipeId, language, aiEnabled, textVersion, setTextVersion, loading, setLoading, onTextJobQueued, onReviewReady, panelRef, onPanelScroll }) {
-  const [editing, setEditing] = useState(false);
-  const [draft, setDraft] = useState('');
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState('');
-  const [generationJob, setGenerationJob] = useState(null);
-  const [readySession, setReadySession] = useState(null);
-
-  useEffect(() => {
-    setDraft(textVersion?.content_markdown || '');
-    setEditing(false);
-  }, [textVersion?.content_markdown]);
-
-  const hasText = !!textVersion?.content_markdown;
-  const jobStatus = generationJob?.status || '';
-  const isGenerating = ['queued', 'running'].includes(jobStatus);
-  const isWaitingForOwner = ['awaiting_approval', 'blocked_auth', 'blocked_usage', 'interrupted'].includes(jobStatus);
-  const isReviewReady = !!readySession?.exists || jobStatus === 'ready_to_review';
-
-  const refreshGenerationState = useCallback(async () => {
-    if (!aiEnabled || hasText) {
-      setGenerationJob(null);
-      setReadySession(null);
-      return;
-    }
-    const session = await fetchReviewSession(recipeId).catch(() => null);
-    if (session?.exists) {
-      setReadySession(session);
-      setGenerationJob(prev => prev ? { ...prev, status: 'ready_to_review' } : { status: 'ready_to_review' });
-      return;
-    }
-    const queue = await fetchWorkQueue().catch(() => null);
-    const job = queue?.ai_jobs?.find(item => item.recipe_id === recipeId && ['queued', 'running', 'ready_to_review', 'awaiting_approval', 'blocked_auth', 'blocked_usage', 'interrupted'].includes(item.status));
-    setGenerationJob(job || null);
-    setReadySession(null);
-  }, [aiEnabled, hasText, recipeId]);
-
-  useEffect(() => {
-    if (!aiEnabled || hasText) {
-      setGenerationJob(null);
-      setReadySession(null);
-      return undefined;
-    }
-    let cancelled = false;
-    const tick = async () => {
-      if (cancelled) return;
-      await refreshGenerationState();
-    };
-    tick();
-    const timer = window.setInterval(tick, 3000);
-    return () => {
-      cancelled = true;
-      window.clearInterval(timer);
-    };
-  }, [aiEnabled, hasText, refreshGenerationState]);
-
-  const generate = async () => {
-    if (textVersion?.exists && !window.confirm(t('regenerateTextConfirm'))) return;
-    setLoading(true); setError('');
-    try {
-      const result = await createTextVersionJob(recipeId, language);
-      setGenerationJob(result?.job || { status: 'queued' });
-      onTextJobQueued?.();
-      await refreshGenerationState();
-    } catch (e) {
-      setError(e.message || t('textVersionGenerateError'));
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const save = async () => {
-    setSaving(true); setError('');
-    try {
-      const result = await saveTextVersion(recipeId, draft, language, textVersion?.format_version || 'gfm-v1');
-      setTextVersion(result);
-      setEditing(false);
-    } catch (e) {
-      setError(e.message || t('textVersionSaveError'));
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  const openReview = async () => {
-    const session = readySession?.exists ? readySession : await fetchReviewSession(recipeId);
-    if (session?.exists) {
-      onReviewReady?.(session);
-    }
-  };
-
-  if (loading) {
-    return <div className="text-version-panel" data-recipe-scroll ref={panelRef} onScroll={onPanelScroll}>{readingToolbar}<div className="spinner" /><p>{t('loading')}</p></div>;
-  }
-
-  return (
-    <div className="text-version-panel" data-recipe-scroll ref={panelRef} onScroll={onPanelScroll} data-recipe-editor-scope>
-      {readingToolbar}
-      {(!hasText || editing) && <div className="text-version-header">
-        <div>
-          <h2>{t('textVersion')}</h2>
-          <p>{hasText ? t('textVersionReadyHint') : t('textVersionEmptyHint')}</p>
-        </div>
-        <div className="text-version-actions">
-          {hasText && !editing && <button className="btn-secondary btn-icon-label" onClick={() => setEditing(true)}><Pencil size={15} />{t('edit')}</button>}
-          {editing && <button className="btn-primary btn-icon-label" onClick={save} disabled={saving}><Save size={15} />{saving ? t('saving') : t('saveChanges')}</button>}
-          {editing && <button className="btn-secondary" onClick={() => { setDraft(textVersion?.content_markdown || ''); setEditing(false); }}>{t('cancel')}</button>}
-          {aiEnabled && <button className="btn-secondary btn-icon-label" onClick={generate} disabled={loading || saving}>
-            <Sparkles size={15} />{textVersion?.requires_owner_approval ? t('chatgptRequestOcr') : hasText ? t('regenerateTextVersion') : (t('queueTextVersion') || t('createTextVersion'))}
-          </button>}
-        </div>
-      </div>}
-      {textVersion?.is_outdated && editing && <p className="text-version-warning">{t('textVersionOutdated')}</p>}
-      {error && <p className="status-error">{error}</p>}
-      {!hasText && (isGenerating || isReviewReady || isWaitingForOwner) ? (
-        <div className="text-generation-state">
-          <div className={`text-generation-state-icon ${isReviewReady ? 'text-generation-state-icon--ready' : ''}`}>
-            {isReviewReady ? <CheckCircle2 size={34} /> : isWaitingForOwner ? <Clock3 size={34} /> : <div className="spinner" />}
-          </div>
-          <h3>{isReviewReady ? t('reviewReadyTitle') : isWaitingForOwner ? t(`aiJob_${jobStatus}`) : t('textGenerationWorkingTitle')}</h3>
-          <p>{isReviewReady ? t('reviewReadyHint') : isWaitingForOwner ? t('chatgptApprovalHint') : t('textGenerationWorkingHint')}</p>
-          <button
-            className={`text-generation-review-btn ${isReviewReady ? 'text-generation-review-btn--ready' : ''}`}
-            onClick={openReview}
-            disabled={!isReviewReady}
-          >
-            <CheckCircle2 size={18} />
-            {t('reviewText')}
-          </button>
-        </div>
-      ) : null}
-      {editing || !hasText ? (
-        (isGenerating || isReviewReady || isWaitingForOwner) ? null : (
-          <RecipeTextEditor className="text-version-editor" value={draft} onChange={setDraft}
-            initialPreview={false} navigationKey={recipeId} dirty={draft !== (textVersion?.content_markdown || '')} />
-        )
-      ) : (
-        <RecipeReader content={textVersion.content_markdown} formatVersion={textVersion.format_version} outdated={textVersion.is_outdated}
-          documentControls={<>
-            <p className="recipe-reader-hint">{t('textVersionReadyHint')}</p>
-            {textVersion.is_outdated && <p className="text-version-warning">{t('textVersionOutdated')}</p>}
-            <div className="recipe-reader-document-actions">
-              <button className="btn-secondary btn-icon-label" onClick={() => setEditing(true)}><Pencil size={15} />{t('edit')}</button>
-              {aiEnabled && <button className="btn-secondary btn-icon-label" onClick={generate} disabled={loading || saving}>
-                <Sparkles size={15} />{textVersion.requires_owner_approval ? t('chatgptRequestOcr') : t('regenerateTextVersion')}
-              </button>}
-            </div>
-            <GenerationAuditBar audit={textVersion.generation_audit} t={t} />
-          </>}
-          legacyView={<MarkdownView content={textVersion.content_markdown} />} />
-      )}
-    </div>
-  );
-}
-
 function MarkdownView({ content }) {
   const lines = content.split(/\r?\n/);
   const elements = [];
@@ -2388,39 +2177,6 @@ function safeMarkdownImageSrc(rawSrc) {
   } catch (_) {
     return '';
   }
-}
-
-function formatAuditNumber(value) {
-  const n = Number(value || 0);
-  return Number.isFinite(n) ? n.toLocaleString() : '0';
-}
-
-function formatAuditDuration(value) {
-  const seconds = Math.max(0, Math.round(Number(value) || 0));
-  if (seconds < 60) return `${seconds}s`;
-  return `${Math.floor(seconds / 60)}m ${seconds % 60}s`;
-}
-
-function GenerationAuditBar({ audit, t }) {
-  if (!audit) return null;
-  const providerTokens = audit.provider_total_tokens ?? 0;
-  const estimated = audit.estimated_input_tokens ?? 0;
-  const warnings = audit.warnings || [];
-  return (
-    <div className="text-generation-audit">
-      <div className="tga-main">
-        <span><strong>{t('generationWorkflow') || 'Workflow'}:</strong> {audit.workflow || audit.model || 'Text generation'}</span>
-        <span>{t('aiPagesShort') || 'Pages'}: {formatAuditNumber(audit.pages_processed)}</span>
-        <span>{t('generationTime') || 'Time'}: {formatAuditDuration(audit.duration_seconds)}</span>
-        <span>{t('generationProviderTokens') || 'Provider tokens'}: {formatAuditNumber(providerTokens)}</span>
-        <span>{t('generationEstimatedInput') || 'Estimated input'}: {formatAuditNumber(estimated)}</span>
-        <span>{t('generationOutputWords') || 'Output words'}: {formatAuditNumber(audit.output_words)}</span>
-      </div>
-      {(audit.token_report_note || warnings.length > 0) && (
-        <p>{audit.token_report_note || warnings[0]}</p>
-      )}
-    </div>
-  );
 }
 
 /* ─── Sidebar info content — shared between desktop sidebar and mobile Info panel ── */

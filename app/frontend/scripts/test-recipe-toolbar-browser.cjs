@@ -87,7 +87,7 @@ const assert = require('node:assert/strict');
  await page.locator('.mobile-panel--actions.mobile-panel--open').waitFor({state:'detached'});
  await page.locator('.pdf-pages-wrap').evaluate(el=>{el.dispatchEvent(new WheelEvent('wheel'));el.scrollTop=400;});
  await page.locator('.recipe-reading-compact').waitFor({state:'visible'});
- assert.equal(await page.locator('.recipe-reading-compact button[aria-pressed]').count(),3);
+ assert.equal(await page.locator('.recipe-reading-compact button[aria-pressed]').count(),4);
  const before=await page.locator('.pdf-pages-wrap').evaluate(el=>el.scrollTop);
  await page.waitForTimeout(150);
  assert.equal(await page.locator('.pdf-pages-wrap').evaluate(el=>el.scrollTop),before);
@@ -117,7 +117,7 @@ const assert = require('node:assert/strict');
  await page.locator('.recipe-reader-document .text-version-warning').waitFor();
  await page.locator('.recipe-reader-document-actions button').first().click();
  await page.locator('.text-version-editor').waitFor();
- await page.locator('.text-version-actions button').filter({hasText:'Avbryt'}).click();
+ await page.locator('.ocr-actions button').filter({hasText:'Avbryt'}).click();
  await page.locator('.recipe-reader-bar').waitFor();
  await page.locator('.recipe-reader-tools button[aria-pressed]').click();
  await page.locator('.recipe-reader--focus').waitFor();
@@ -176,7 +176,7 @@ const assert = require('node:assert/strict');
  }
  await page.locator('.viewer-mode-tab').first().click();
  await page.setViewportSize({width:390,height:844});
- for (const [source,saved,ai,count] of [['pdf',false,false,0],['images',false,false,0],['both',false,false,2],['pdf',true,false,2],['pdf',false,true,2]]) {
+ for (const [source,saved,ai,count] of [['pdf',false,false,3],['images',false,false,3],['both',false,false,4],['pdf',true,false,3],['pdf',false,true,3]]) {
   fixtureSource=source; fixtureText=saved; fixtureAI=ai;
   await page.reload(); await page.locator('.recipe-reading-expanded').waitFor({state:'visible'});
   await page.waitForFunction(expected=>document.querySelectorAll('.recipe-reading-expanded button[aria-pressed]').length===expected,count);

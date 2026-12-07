@@ -110,7 +110,7 @@ export default function WorkQueueDock({
       {jobs.map(job => {
         const complete = ['finished', 'failed', 'cancelled', 'ready_to_review'].includes(job.status);
         const waiting = ['awaiting_approval', 'blocked_auth', 'blocked_usage', 'interrupted'].includes(job.status);
-        const initialView = job.status === 'ready_to_review' ? 'review' : 'text';
+        const initialView = 'text';
         return (
           <div
             key={job.id}

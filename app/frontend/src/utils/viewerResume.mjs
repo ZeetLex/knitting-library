@@ -64,7 +64,7 @@ export function clampIndex(value, max) {
 }
 
 export function normalizeViewMode(value) {
-  return value === 'charts' ? 'review' : (value || 'original');
+  return ['charts', 'review'].includes(value) ? 'text' : (value || 'original');
 }
 
 function requestedViewTakesPrecedence(value) {
@@ -79,12 +79,13 @@ function resolveResumeView(saved, requested) {
 
 export function recipeViewAvailability(requested, aiEnabled, hasSavedText, hasGuided = false) {
   const showReview = aiEnabled === true;
-  const showText = showReview || hasSavedText === true;
+  // Keep the three primary destinations discoverable even before AI is set up.
+  const showText = true;
   return {
-    showTabs: showText || hasGuided,
+    showTabs: true,
     showText,
     showReview,
-    viewMode: requested === 'guided' && hasGuided ? 'guided' : requested === 'review' && showReview ? 'review'
+    viewMode: requested === 'guided' ? 'guided' : ['review', 'charts'].includes(requested) ? 'text'
       : requested === 'text' && showText ? 'text' : 'original',
   };
 }

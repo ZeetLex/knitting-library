@@ -128,7 +128,7 @@ export function RecipeTextEditor({ value, onChange, className = '', dirty = fals
     document.addEventListener('keydown', keydown, true);
     return () => document.removeEventListener('keydown', keydown, true);
   }, [pendingNavigation]);
-  useEffect(() => { if (previousKey.current !== navigationKey) { setPreview(true); previousKey.current = navigationKey; } }, [navigationKey]);
+  useEffect(() => { if (previousKey.current !== navigationKey) { setPreview(initialPreview); previousKey.current = navigationKey; } }, [navigationKey, initialPreview]);
   const apply = kind => {
     const start = input.current?.selectionStart ?? value.length;
     const end = input.current?.selectionEnd ?? start;

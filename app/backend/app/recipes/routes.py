@@ -40,6 +40,7 @@ router.add_api_route('/api/recipes/{recipe_id}/images/{filename}/adjust', servic
 router.add_api_route('/api/recipes/{recipe_id}/images/{filename}/restore-original', services.restore_original_recipe_image, methods=['POST'])  # legacy line 5098
 router.add_api_route('/api/recipes/{recipe_id}/text-version', services.get_recipe_text_version, methods=['GET'])  # legacy line 5116
 router.add_api_route('/api/recipes/{recipe_id}/text-version', services.save_recipe_text_version, methods=['PUT'])  # legacy line 5131
+router.add_api_route('/api/recipes/{recipe_id}/text-version', services.delete_recipe_text_version, methods=['DELETE'])
 router.add_api_route('/api/recipes/{recipe_id}/download', services.download_recipe, methods=['GET'])  # legacy line 5543
 router.add_api_route('/api/recipes/{recipe_id}/start', services.start_project, methods=['POST'])  # legacy line 5597
 router.add_api_route('/api/recipes/{recipe_id}/finish', services.finish_project, methods=['POST'])  # legacy line 5646

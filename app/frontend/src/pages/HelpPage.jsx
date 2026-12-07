@@ -139,6 +139,7 @@ function useSections(t) {
         { labelKey: 'helpLabelTextVersionOpen', key: 'helpS10TextOpen' },
         { labelKey: 'helpLabelTextVersionCreate', key: 'helpS10TextCreate' },
         { labelKey: 'helpLabelTextVersionReview', key: 'helpS10TextReview' },
+          { labelKey: 'ocrAIDetails', key: 'helpOCRReset' },
         { labelKey: 'helpLabelAISetup', key: 'helpS10TextAISetup' },
         { labelKey: 'helpLabelPromptLanguage', key: 'helpS10TextPrompt' },
       ],

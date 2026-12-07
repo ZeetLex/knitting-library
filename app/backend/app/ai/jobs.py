@@ -299,6 +299,8 @@ async def _scan_recipe_pages_with_ai(
                 usage_totals[f"{prefix}{key}"] = usage_totals.get(f"{prefix}{key}", 0) + int(value)
 
     for idx, path in enumerate(paths, start=1):
+        if job_id and _ai_job_cancelled(job_id):
+            raise HTTPException(status_code=409, detail="Text generation was stopped")
         if subscription:
             cfg["_subscription_guard"](True)
             if path.name in saved_pages:
@@ -329,6 +331,8 @@ async def _scan_recipe_pages_with_ai(
 
     if cleanup_enabled:
         for idx, page in enumerate(results, start=1):
+            if job_id and _ai_job_cancelled(job_id):
+                raise HTTPException(status_code=409, detail="Text generation was stopped")
             if subscription:
                 cfg["_subscription_guard"](True)
                 if page.get("cleanup_done"):
@@ -466,7 +470,9 @@ def _update_ai_job(job_id: str, **fields) -> None:
         return
     conn = get_db()
     assignments = ", ".join(f"{key}=?" for key in updates)
-    conn.execute(f"UPDATE ai_text_jobs SET {assignments} WHERE id=?", (*updates.values(), job_id))
+    # Cancellation wins over a worker that was scheduled or finishing concurrently.
+    condition = " AND status='queued'" if updates.get("status") == "running" else " AND status='running'" if updates.get("status") == "ready_to_review" else ""
+    conn.execute(f"UPDATE ai_text_jobs SET {assignments} WHERE id=?{condition}", (*updates.values(), job_id))
     conn.commit()
     conn.close()
 
@@ -550,6 +556,12 @@ def _record_generation_audit(recipe_id: str, audit: dict, job_id: str = "") -> N
     content = audit.get("content") or ""
     ocr_text = audit.get("ocr_text") or ""
     conn = get_db()
+    conn.execute("BEGIN IMMEDIATE")
+    if job_id:
+        job = conn.execute("SELECT status FROM ai_text_jobs WHERE id=?", (job_id,)).fetchone()
+        if not job or job["status"] not in {"running", "ready_to_review", "finished"}:
+            conn.close()
+            return
     conn.execute(
         """
         INSERT INTO recipe_text_generation_audits (
@@ -807,6 +819,17 @@ async def _run_ai_text_job(job_id: str) -> None:
         if _ai_job_cancelled(job_id):
             _update_ai_job(job_id, progress_stage="cancelled", finished_at=datetime.utcnow().isoformat(), duration_seconds=duration)
             return
+
+        reported_usage = dict(usage)
+        for key in ("prompt_tokens", "completion_tokens", "total_tokens"):
+            if key in usage or f"cleanup_{key}" in usage:
+                reported_usage[key] = int(usage.get(key) or 0) + int(usage.get(f"cleanup_{key}") or 0)
+        _record_generation_audit(recipe_id, {
+            "workflow": "OCR", "engine": "vision", "provider": provider, "model": model,
+            "pages_sent": pages_sent, "duration_seconds": duration, "content": content,
+            "ocr_text": "\n\n".join(page.get("ocr_text", "") for page in result.get("pages", [])),
+            "usage": reported_usage,
+        }, job_id)
 
         _update_ai_job(
             job_id,

@@ -1053,6 +1053,33 @@ def get_recipe_text_version(recipe_id: str, current_user: dict = Depends(get_cur
     return data
 
 
+def delete_recipe_text_version(recipe_id: str, current_user: dict = Depends(get_current_user)):
+    """Reset OCR only. Originals, guided patterns and project state are independent."""
+    conn = get_db()
+    try:
+        conn.execute("BEGIN IMMEDIATE")
+        if not conn.execute("SELECT id FROM recipes WHERE id=?", (recipe_id,)).fetchone():
+            raise HTTPException(status_code=404, detail="Recipe not found")
+        active = conn.execute(
+            "SELECT id FROM ai_text_jobs WHERE recipe_id=? AND status IN ('queued','running','awaiting_approval','blocked_auth','blocked_usage','interrupted') LIMIT 1",
+            (recipe_id,),
+        ).fetchone()
+        if active:
+            raise HTTPException(status_code=409, detail="Stop the active text generation before deleting the text version")
+        sessions = conn.execute("SELECT id FROM recipe_review_sessions WHERE recipe_id=?", (recipe_id,)).fetchall()
+        for table in ("recipe_review_legends", "recipe_review_diagrams", "recipe_review_pages", "recipe_review_sessions"):
+            conn.execute(f"DELETE FROM {table} WHERE recipe_id=?", (recipe_id,))
+        conn.execute("DELETE FROM recipe_text_versions WHERE recipe_id=?", (recipe_id,))
+        conn.execute("DELETE FROM recipe_text_generation_audits WHERE recipe_id=?", (recipe_id,))
+        conn.execute("UPDATE ai_text_jobs SET dismissed=1, status=CASE WHEN status='ready_to_review' THEN 'cancelled' ELSE status END WHERE recipe_id=?", (recipe_id,))
+        conn.commit()
+    finally:
+        conn.close()
+    for session in sessions:
+        _delete_review_session_assets(recipe_id, session["id"])
+    return {"exists": False}
+
+
 def save_recipe_text_version(recipe_id: str, data: dict = Body(...), current_user: dict = Depends(get_current_user)):
     content = str(data.get("content_markdown", ""))
     language = str(data.get("language", "") or current_user.get("language", ""))

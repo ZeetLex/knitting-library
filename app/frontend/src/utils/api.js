@@ -466,11 +466,11 @@ export async function fetchReviewSession(recipeId) {
   return res.json();
 }
 
-export async function saveReviewPage(sessionId, pageId, reviewedText, status = 'draft') {
+export async function saveReviewPage(sessionId, pageId, reviewedText, status = 'draft', currentPageOrder) {
   const res = await fetch(`${API_BASE}/review-sessions/${sessionId}/pages/${pageId}`, {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json', ...authHeaders() },
-    body: JSON.stringify({ reviewed_text: reviewedText, status }),
+    body: JSON.stringify({ reviewed_text: reviewedText, status, current_page_order: currentPageOrder }),
   });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data.detail || 'Failed to save review page');
@@ -1233,4 +1233,11 @@ export async function saveProjectKnittingTools(projectId, data, { keepalive = fa
   const result = await response.json().catch(() => ({}));
   if (!response.ok) throw new Error(result.detail || 'Failed to save project tools');
   return result;
+}
+
+export async function deleteTextVersion(recipeId) {
+  const res = await fetch(`${API_BASE}/recipes/${recipeId}/text-version`, { method: 'DELETE', headers: authHeaders() });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.detail || 'Could not delete text version');
+  return data;
 }
