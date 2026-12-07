@@ -135,7 +135,7 @@ let browser, page;
   await page.setViewportSize({ width: 1440, height: 1000 });
 
   await page.locator('.project-workspace-back').click();
-  for (let i = 0; i < 3; i++) await api('/projects', 'POST', { name: ['QA socks for Alex', 'QA summer shawl', 'QA finished mittens'][i], started_at: '2026-01-01T12:00:00Z', finished_at: i === 2 ? new Date().toISOString() : null, yarns: [{ name: 'Wool', colour: 'Blue' }], tags: ['handmade'] });
+  for (let i = 0; i < 3; i++) await api('/projects', 'POST', { name: ['Socks', 'QA summer shawl with a very long project title that should never make the card taller', 'QA finished mittens'][i], started_at: '2026-01-01T12:00:00Z', finished_at: i === 2 ? new Date().toISOString() : null, yarns: [{ name: 'Wool', colour: 'Blue' }], tags: ['handmade'] });
   await page.reload();
   await page.locator('.projects-grid').waitFor();
   await page.screenshot({ path: path.join(output, 'projects-desktop.png'), fullPage: true, animations: 'disabled' });
@@ -154,7 +154,7 @@ let browser, page;
   await page.route(thumbnails, route => route.fulfill({ status: 404 }));
   await page.reload();
   await page.locator('.projects-grid').waitFor();
-  await page.waitForFunction(() => [...document.querySelectorAll('.projects-grid .project-card')].filter(card => card.querySelector('.project-details-link')).every(card => card.querySelector('img')?.dataset.projectFallback === 'true'));
+  await page.waitForFunction(() => [...document.querySelectorAll('.projects-grid .project-card')].filter(card => card.querySelector('.project-details-link svg.lucide-book-open')).every(card => card.querySelector('img')?.dataset.projectFallback === 'true'));
   await page.unroute(thumbnails);
   await page.reload();
   await page.locator('.projects-grid').waitFor();
@@ -197,6 +197,12 @@ let browser, page;
       assert.equal(await page.locator('.projects-grid').evaluate(el => getComputedStyle(el).gridTemplateColumns.split(' ').length), (width <= 640 && size === 'small' ? 2 : columns), `${size} columns at ${width}`);
       assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${size} cards fit at ${width}`);
       assert(await page.locator('.projects-grid .project-card').evaluateAll(cards => cards.every(card => Math.abs(card.querySelector('.project-cover').getBoundingClientRect().top - card.getBoundingClientRect().top) <= 2)), 'Card covers align at the top');
+      assert(await page.locator('.projects-grid .project-card').evaluateAll(cards => {
+        const heights = cards.map(card => card.getBoundingClientRect().height);
+        return Math.max(...heights) - Math.min(...heights) < 1;
+      }), `Long/short titles and attached/standalone cards share one height for ${size} at ${width}`);
+      assert(await page.locator('.projects-grid .project-card h2').evaluateAll(titles => titles.every(title => title.clientHeight <= parseFloat(getComputedStyle(title).lineHeight) * 2 + 1)), 'Titles are limited to two lines');
+
       if (width === 390 || width === 1440) await page.screenshot({ path: path.join(output, `projects-size-${size}-${width}.png`), fullPage: true, animations: 'disabled' });
     }
     await page.reload();
@@ -225,7 +231,7 @@ let browser, page;
     await page.locator('.projects-grid').waitFor();
     // Compact phone cards open projects; the recipe shortcut remains on desktop.
     if (width > 640) {
-      await page.locator('.project-details-link').first().click();
+      await page.locator('.project-details-link').filter({ has: page.locator('svg.lucide-book-open') }).first().click();
       await page.locator('.viewer').waitFor();
       await page.locator(width >= 900 ? '.viewer-back' : '.mobile-nav-back').click();
       await page.locator('.projects-grid').waitFor();

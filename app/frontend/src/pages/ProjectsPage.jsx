@@ -32,7 +32,7 @@ export function ProjectCard({ project, onOpen, onOpenRecipe }) {
       </div>
       <div className="project-card-copy">
         <div className="project-card-title-row">
-          <h2>{project.name}</h2>
+          <h2 title={project.name}>{project.name}</h2>
           <span className={`project-status-label ${project.finished_at ? 'is-finished' : ''}`}>{project.finished_at ? <CheckCircle2 size={13} /> : <Clock3 size={13} />}{t(project.finished_at ? 'projectFinished' : 'projectActive')}</span>
         </div>
         <dl className="project-card-stats">
@@ -41,7 +41,10 @@ export function ProjectCard({ project, onOpen, onOpenRecipe }) {
         </dl>
       </div>
     </button>
-    {project.recipe && onOpenRecipe && <button className="project-details-link" onClick={() => onOpenRecipe(project)}><BookOpen size={15} />{t('projectOpenRecipe')}</button>}
+    <button className="project-details-link" onClick={() => project.recipe && onOpenRecipe ? onOpenRecipe(project) : onOpen(project)}>
+      {project.recipe && onOpenRecipe ? <BookOpen size={15} /> : <FolderOpen size={15} />}
+      {t(project.recipe && onOpenRecipe ? 'projectOpenRecipe' : 'projectOpen')}
+    </button>
   </article>;
 }
 
