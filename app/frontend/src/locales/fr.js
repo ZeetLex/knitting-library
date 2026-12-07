@@ -10,6 +10,17 @@ export const language = {
 };
 
 const fr = {
+    helpAIPrivacy: "Vérifiez la connexion et le modèle enregistrés pour chaque tâche. Le contenu est envoyé au service configuré ; les requêtes locales ne basculent jamais automatiquement vers le cloud. Désactiver la génération laisse les guides enregistrés lisibles.",
+    helpLabelAIPrivacy: "Destination du contenu des modèles",
+    helpGuidedJobs: "La création continue en arrière-plan et apparaît dans la file de travail. Les tâches API peuvent reprendre aux points de contrôle après redémarrage. L’abonnement ChatGPT nécessite l’approbation du propriétaire connecté, renouvelée après redémarrage. Si la source ou les réglages changent, annulez la tâche en attente et recommencez. L’ancien guide reste disponible jusqu’à la réussite du nouveau.",
+    helpGuidedReading: "Ouvrez Guide dans le lecteur ; sur mobile, utilisez les commandes de vue de lecture. Créez le guide puis choisissez taille et options. Les scans nécessitent un modèle visuel ; un PDF texte lisible peut utiliser un modèle texte pour créer le guide. Suivez les liens sources et comparez instructions et nombres générés avec l’original. Taille et position sont enregistrées par compte.",
+    helpAIAdvanced: "Enregistrez, actualisez modèles et capacités, puis testez séparément connexion, JSON et vision. Une connexion réussie ne confirme ni la vision ni l’exactitude du modèle de tricot. Les serveurs locaux traitent une requête à la fois par défaut. Configurez le contexte dans l’application et le serveur, prévoyez assez de sortie et de temps ; utilisez le raisonnement par défaut si sa prise en charge est inconnue.",
+    helpAILocal: "Si l’application fonctionne sur le serveur du modèle, utilisez http://127.0.0.1:1234/v1 pour LM Studio ou http://127.0.0.1:11434/v1 pour Ollama. Dans Docker Desktop, remplacez 127.0.0.1 par host.docker.internal ; pour une autre machine, utilisez son adresse LAN. Docker Linux peut nécessiter une association host-gateway. Le serveur de l’application doit joindre ce point. Choisissez type et modèle ; sans authentification, sélectionnez « Ne pas utiliser de clé API pour cette tâche ».",
+    helpLabelLocalAI: "LM Studio et Ollama",
+    helpAITasks: "Lecture des pages, nettoyage, création et vision du guide peuvent remplacer les réglages communs. Les champs vides héritent des valeurs ; la vision du guide hérite de la lecture des pages. Un modèle visuel peut lire les scans et un modèle texte distinct créer le guide.",
+    helpGuidedSetup: "Un administrateur enregistre et active la connexion commune dans Paramètres → Admin → IA / Reconnaissance de texte, puis active le guide dans la carte des tâches IA. Enregistrez cette carte séparément. Sans accès, contactez votre administrateur.",
+    helpGuidedIntro: "Le guide de tricot crée une version en lecture seule adaptée à la taille à partir de PDF ou de scans. Facultatif, il est désactivé par défaut. L’original, le texte et les outils de projet restent disponibles.",
+    helpGuidedTitle: "Guide de tricot et paramètres IA",
     guidedKeyless: "Ne pas utiliser de clé API pour cette tâche",
 
 "guided_guidedTab": "Guided",
@@ -1258,7 +1269,7 @@ const fr = {
     "helpS10TextOpen": "Ouvrez une modèle et passez de la version originale à la version texte en haut de la visionneuse.",
     "helpS10TextCreate": "Si aucun texte n'existe, choisissez Créer une version texte. Si le texte existe déjà, vous pouvez le modifier manuellement ou le régénérer. Les détails du jeton du fournisseur et l’entrée d’image estimée sont affichés sous le texte généré.",
     "helpS10TextReview": "Vérifiez toujours le texte généré. AI peut mal lire les anciens scans, les abréviations, le nombre de points, les pages à faible contraste et les symboles de diagramme peu clairs.",
-    "helpS10TextAISetup": "Les administrateurs configurent cela sous Paramètres -> Administrateur -> AI / Reconnaissance de texte. Utilisez un point de terminaison compatible OpenAI de OpenAI, Ollama ou LM Studio avec un modèle compatible vision. La récupération de modèles répertorie les noms de modèles disponibles; le nombre maximum de jetons et de températures sont envoyés lorsque le texte est généré.",
+    "helpS10TextAISetup": "Les administrateurs enregistrent la connexion commune dans Paramètres → Admin → IA / Reconnaissance de texte. Choisissez un point API local ou hébergé, ou l’abonnement ChatGPT existant. La lecture des pages nécessite la vision. La section Guide de tricot et paramètres IA détaille les réglages par tâche, adresses locales, tests et limites.",
     "helpS10TextPrompt": "Les diagrammes et les légendes sont ajoutés manuellement lors de la révision sous forme d'insertions d'images. L'outil de diagramme vous permet d'aligner, de faire pivoter et de redresser un recadrage, d'ajuster la grille, de flouter l'aperçu de l'arrière-plan et de modifier l'épaisseur des lignes; il n'interprète pas les symboles dans des instructions écrites.",
     "helpS10Title": "Paramètres",
     "helpS10Intro": "Ouvrez le Menu, puis Paramètres sur mobile. Sur le bureau, les paramètres se trouvent dans la partie inférieure de la barre latérale.",

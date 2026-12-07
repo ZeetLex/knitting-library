@@ -1,7 +1,7 @@
 /**
  * HelpPage.js
  * Wikipedia-style help and guide for end users.
- * Covers all user-facing features. No admin-only content.
+ * Covers user-facing features and explains where admins configure shared AI.
  */
 
 import React, { useState, useRef, useEffect } from 'react';
@@ -138,6 +138,21 @@ function useSections(t) {
         { labelKey: 'helpLabelTextVersionReview', key: 'helpS10TextReview' },
         { labelKey: 'helpLabelAISetup', key: 'helpS10TextAISetup' },
         { labelKey: 'helpLabelPromptLanguage', key: 'helpS10TextPrompt' },
+      ],
+    },
+    {
+      id: 's-guided-ai',
+      icon: <FileText size={20} />,
+      titleKey: 'helpGuidedTitle',
+      items: [
+        { key: 'helpGuidedIntro' },
+        { labelKey: 'guidedAISettings', key: 'helpGuidedSetup' },
+        { labelKey: 'guidedTask', key: 'helpAITasks' },
+        { labelKey: 'helpLabelLocalAI', key: 'helpAILocal' },
+        { labelKey: 'guidedAdvanced', key: 'helpAIAdvanced' },
+        { labelKey: 'guidedTab', key: 'helpGuidedReading' },
+        { labelKey: 'workQueueTitle', key: 'helpGuidedJobs' },
+        { labelKey: 'helpLabelAIPrivacy', key: 'helpAIPrivacy' },
       ],
     },
     {

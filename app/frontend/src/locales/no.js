@@ -10,6 +10,17 @@ export const language = {
 };
 
 const no = {
+    helpAIPrivacy: "Kontroller lagret tilkobling og modell for hver oppgave før generering. Innhold sendes til den valgte tjenesten; lokale forespørsler går aldri automatisk over til en skytjeneste. Lagrede veiledninger kan fortsatt leses når generering slås av.",
+    helpLabelAIPrivacy: "Hvor oppskriftsinnhold sendes",
+    helpGuidedJobs: "Arbeidet fortsetter i bakgrunnen og vises i arbeidskøen. API-jobber kan fortsette fra kontrollpunkter etter omstart. Jobber med ChatGPT-abonnement krever godkjenning fra den tilkoblede eieren, og ny godkjenning etter omstart. Hvis originalen eller KI-innstillingene endres, avbryt den ventende jobben og start en ny. Den forrige veiledningen beholdes til en ny er ferdig.",
+    helpGuidedReading: "Åpne Veiledning i oppskriftsvisningen; på mobil brukes kontrollene for lesevisning. Lag en veiledning og velg størrelse og alternativer. Skannede sider krever en bildemodell; PDF-er med lesbar tekst kan bruke en tekstmodell til veiledningen. Følg lenkene til originalsidene og kontroller KI-genererte instruksjoner og tall mot originalen. Størrelse og leseposisjon lagres per konto.",
+    helpAIAdvanced: "Lagre innstillingene, oppdater modeller og egenskaper, og test tilkobling, JSON og bildelesing separat. En tilkoblingstest bekrefter ikke bildestøtte eller at oppskriften tolkes riktig. Lokalt brukes én forespørsel om gangen som standard. Sett kontekst både i appen og modellserveren, gi nok utdatatokener og tid, og bruk modellens standard for tenking når støtten er ukjent.",
+    helpAILocal: "Når appen kjører direkte på modellserveren, bruk http://127.0.0.1:1234/v1 for LM Studio eller http://127.0.0.1:11434/v1 for Ollama. I Docker Desktop erstattes 127.0.0.1 med host.docker.internal; bruk LAN-adressen for en annen maskin. Linux Docker kan trenge en host-gateway-tilordning. Appserveren må nå endepunktet. Velg type og modell; velg «Bruk ingen API-nøkkel for denne oppgaven» hvis autentisering ikke trengs.",
+    helpLabelLocalAI: "LM Studio og Ollama",
+    helpAITasks: "Sideskanning, tekstopprydding, veiledning og bildelesing for veiledning kan overstyre felles innstillinger. Tomme felt arver standardverdiene; bildelesing for veiledning arver sideskanning. En bildemodell kan derfor lese skannede sider mens en egen tekstmodell lager veiledningen.",
+    helpGuidedSetup: "En administrator lagrer og aktiverer først den felles tilkoblingen under Innstillinger → Admin → AI / tekstgjenkjenning, og aktiverer deretter strikkeveiledning i kortet for KI-oppgaver. Lagre dette kortet separat. Be administratoren om hjelp hvis du ikke har tilgang.",
+    helpGuidedIntro: "Strikkeveiledning lager en skrivebeskyttet, størrelsestilpasset veiledning fra PDF-er eller skannede bilder. Funksjonen er valgfri og av som standard. Originaloppskriften, tekstversjonen og prosjektverktøyene er fortsatt tilgjengelige.",
+    helpGuidedTitle: "Strikkeveiledning og KI-innstillinger",
     guidedKeyless: "Bruk ingen API-nøkkel for denne oppgaven",
 
 "guided_guidedTab": "Guided",
@@ -1319,7 +1330,7 @@ Knitting Library`,
     helpS10TextOpen:        "Åpne en oppskrift og bytt fra Original til Tekstversjon øverst i visningen.",
     helpS10TextCreate:      "Hvis det ikke finnes tekst, velg Lag tekstversjon. Hvis tekst finnes, kan du redigere den manuelt eller generere på nytt. Leverandør-tokens og estimert bildeinput vises under den genererte teksten.",
     helpS10TextReview:      "Se alltid over generert tekst. AI kan lese feil i gamle skann, forkortelser, masketall, sider med lav kontrast og uklare diagramsymboler.",
-    helpS10TextAISetup:     "Admin setter dette opp under Innstillinger -> Admin -> AI / tekstgjenkjenning. Bruk et OpenAI-kompatibelt endepunkt fra OpenAI, Ollama eller LM Studio med en modell som kan lese bilder. Modellhenting viser tilgjengelige modellnavn; maks tokens og temperaturer sendes når tekst genereres.",
+    helpS10TextAISetup:     "Administratorer lagrer felles tilkobling under Innstillinger → Admin → AI / tekstgjenkjenning. Velg et lokalt eller skybasert API-endepunkt, eller den eksisterende ChatGPT-abonnementstilkoblingen. Sideskanning krever bildestøtte. Delen Strikkeveiledning og KI-innstillinger nedenfor forklarer overstyringer, lokale adresser, tester og grenser.",
     helpS10TextPrompt:      "Diagrammer og tegnforklaringer legges inn manuelt under gjennomgang som bildeinnlegg. Diagramverktøyet lar deg justere, rotere og rette opp et utsnitt, tilpasse rutenettet, gjøre bakgrunnsforhåndsvisningen uskarp og endre linjetykkelse; det tolker ikke symboler til skrevne instruksjoner.",
     helpS10Title:           "Innstillinger",
     helpS10Intro:           "På mobil åpner du Meny og deretter Innstillinger. På desktop ligger Innstillinger nederst i sidefeltet.",

@@ -10,6 +10,17 @@ export const language = {
 };
 
 const es = {
+    helpAIPrivacy: "Comprueba la conexión y el modelo guardados por tarea. El contenido se envía al servicio configurado; las solicitudes locales nunca cambian automáticamente a la nube. Las guías guardadas siguen siendo legibles al desactivar la generación.",
+    helpLabelAIPrivacy: "Dónde se envía el contenido",
+    helpGuidedJobs: "La generación continúa en segundo plano y aparece en la cola. Las tareas API pueden reanudarse desde puntos de control tras reiniciar. La suscripción ChatGPT requiere aprobación del propietario conectado y nueva aprobación tras reiniciar. Si cambia la fuente o los ajustes, cancela la tarea pendiente e inicia otra. La guía anterior se conserva hasta que la nueva termine correctamente.",
+    helpGuidedReading: "Abre Guía en el visor; en móvil usa los controles de lectura. Crea la guía y elige talla y opciones. Los escaneos necesitan visión; los PDF con texto legible pueden usar un modelo de texto para la guía. Sigue los enlaces originales y compara instrucciones y números generados con el original. Talla y posición se guardan por cuenta.",
+    helpAIAdvanced: "Guarda, actualiza modelos y capacidades y prueba conexión, JSON y visión por separado. Una conexión correcta no confirma visión ni exactitud del patrón. Localmente se usa una solicitud a la vez por defecto. Ajusta el contexto en aplicación y servidor, permite suficiente salida y tiempo y usa el razonamiento predeterminado si la compatibilidad es desconocida.",
+    helpAILocal: "Si la aplicación funciona en el servidor del modelo, usa http://127.0.0.1:1234/v1 para LM Studio o http://127.0.0.1:11434/v1 para Ollama. En Docker Desktop sustituye 127.0.0.1 por host.docker.internal; para otro equipo usa su dirección LAN. Docker en Linux puede necesitar una asignación host-gateway. El servidor de la aplicación debe alcanzar el endpoint. Elige tipo y modelo; sin autenticación selecciona «No usar clave API para esta tarea».",
+    helpLabelLocalAI: "LM Studio y Ollama",
+    helpAITasks: "Lectura de páginas, limpieza, generación y visión de guías pueden reemplazar los ajustes compartidos. Los campos vacíos heredan los valores; la visión de guías hereda la lectura de páginas. Un modelo visual puede leer escaneos y otro modelo de texto puede crear la guía.",
+    helpGuidedSetup: "Un administrador guarda y activa la conexión compartida en Ajustes → Admin → IA / Reconocimiento de texto y activa la guía en la tarjeta de tareas de IA. Guarda esa tarjeta por separado. Sin acceso, consulta al administrador.",
+    helpGuidedIntro: "La guía crea una versión de solo lectura adaptada a la talla desde PDF o imágenes escaneadas. Es opcional y está desactivada por defecto. El original, el texto y las herramientas del proyecto siguen disponibles.",
+    helpGuidedTitle: "Guía de tejido y ajustes de IA",
     guidedKeyless: "No usar clave API para esta tarea",
 
 "guided_guidedTab": "Guided",
@@ -1258,7 +1269,7 @@ const es = {
     "helpS10TextOpen": "Abra una patrón y cambie de la versión original a la de texto en la parte superior del visor.",
     "helpS10TextCreate": "Si no existe ningún texto, elija Crear versión de texto. Si el texto ya existe, puede editarlo manualmente o regenerarlo. Los detalles del token del proveedor y la entrada de imagen estimada se muestran debajo del texto generado.",
     "helpS10TextReview": "Revise siempre el texto generado. AI puede malinterpretar escaneos antiguos, abreviaturas, recuentos de puntadas, páginas de bajo contraste y símbolos de diagramas poco claros.",
-    "helpS10TextAISetup": "Los administradores configuran esto en Configuración -> Administrador -> AI/Reconocimiento de texto. Utilice un terminal compatible con OpenAI de OpenAI, Ollama o LM Studio con un modelo con capacidad de visión. La búsqueda de modelos enumera los nombres de los modelos disponibles; Los tokens y temperaturas máximos se envían cuando se genera texto.",
+    "helpS10TextAISetup": "Los administradores guardan la conexión compartida en Ajustes → Admin → IA / Reconocimiento de texto. Elige un endpoint API local o alojado, o la suscripción ChatGPT existente. La lectura de páginas necesita visión. La sección Guía de tejido y ajustes de IA explica ajustes por tarea, direcciones locales, pruebas y límites.",
     "helpS10TextPrompt": "Los diagramas y leyendas se agregan manualmente durante la revisión como inserciones de imágenes. La herramienta de diagrama le permite alinear, rotar y enderezar un recorte, ajustar la cuadrícula, desenfocar la vista previa del fondo y cambiar el grosor de la línea; no interpreta símbolos en instrucciones escritas.",
     "helpS10Title": "Ajustes",
     "helpS10Intro": "Abra Menú, luego Configuración en el móvil. En el escritorio, la Configuración se encuentra en la parte inferior de la barra lateral.",

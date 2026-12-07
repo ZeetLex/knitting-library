@@ -10,6 +10,17 @@ export const language = {
 };
 
 const de = {
+    helpAIPrivacy: "Prüfe vor der Erstellung die gespeicherte Verbindung und das Modell jeder Aufgabe. Inhalte gehen an den konfigurierten Dienst; lokale Anfragen wechseln niemals automatisch in die Cloud. Gespeicherte Anleitungen bleiben bei deaktivierter Erstellung lesbar.",
+    helpLabelAIPrivacy: "Wohin Musterinhalte gesendet werden",
+    helpGuidedJobs: "Die Erstellung läuft im Hintergrund und erscheint in der Arbeitswarteschlange. API-Aufträge können nach einem Neustart an Prüfpunkten fortgesetzt werden. ChatGPT-Abo-Aufträge brauchen die Genehmigung des verbundenen Inhabers, nach Neustart erneut. Bei geänderter Quelle oder KI-Einstellung den wartenden Auftrag abbrechen und neu starten. Die vorige Anleitung bleibt bis zum erfolgreichen Ersatz erhalten.",
+    helpGuidedReading: "Öffne Anleitung im Musterbetrachter; mobil über die Leseansicht-Steuerung. Erstelle die Anleitung und wähle Größe und Optionen. Scans benötigen ein Bildmodell; lesbare Text-PDFs können ein Textmodell zur Anleitungserstellung nutzen. Folge Originalseiten-Links und vergleiche KI-Anweisungen und Zahlen mit dem Original. Größe und Leseposition werden pro Konto gespeichert.",
+    helpAIAdvanced: "Speichere die Einstellungen, aktualisiere Modelle und Fähigkeiten und teste Verbindung, JSON und Bildlesen separat. Ein Verbindungstest bestätigt weder Bildunterstützung noch Musterkorrektheit. Lokal läuft standardmäßig eine Anfrage gleichzeitig. Stelle Kontext in App und Modellserver ein, erlaube genügend Ausgabe und Zeit und nutze bei unbekannter Unterstützung den Denkstandard des Modells.",
+    helpAILocal: "Läuft die App direkt auf dem Modellserver, nutze http://127.0.0.1:1234/v1 für LM Studio oder http://127.0.0.1:11434/v1 für Ollama. In Docker Desktop ersetze 127.0.0.1 durch host.docker.internal; für einen anderen Rechner nutze dessen LAN-Adresse. Linux Docker benötigt eventuell eine host-gateway-Zuordnung. Der App-Server muss den Endpunkt erreichen. Wähle Typ und Modell und bei fehlender Authentifizierung „Für diese Aufgabe keinen API-Schlüssel verwenden“.",
+    helpLabelLocalAI: "LM Studio und Ollama",
+    helpAITasks: "Seitenerkennung, Textbereinigung, Anleitungserstellung und Bildlesen können gemeinsame Einstellungen überschreiben. Leere Felder erben Standardwerte; Bildlesen für Anleitungen erbt die Seitenerkennung. Ein Bildmodell kann Scans lesen und ein separates Textmodell die Anleitung erstellen.",
+    helpGuidedSetup: "Ein Administrator speichert und aktiviert die gemeinsame Verbindung unter Einstellungen → Admin → KI / Texterkennung und aktiviert dann die Strickanleitung in der Karte für KI-Aufgaben. Diese Karte separat speichern. Ohne Zugriff bitte den Administrator fragen.",
+    helpGuidedIntro: "Die geführte Strickanleitung erstellt eine schreibgeschützte, größenabhängige Anleitung aus PDFs oder Scans. Sie ist optional und standardmäßig deaktiviert. Originalmuster, Textversion und Projektwerkzeuge bleiben verfügbar.",
+    helpGuidedTitle: "Strickanleitung und KI-Einstellungen",
     guidedKeyless: "Für diese Aufgabe keinen API-Schlüssel verwenden",
 
 "guided_guidedTab": "Guided",
@@ -1258,7 +1269,7 @@ const de = {
     "helpS10TextOpen": "Öffnen Sie ein Anleitung und wechseln Sie oben im Viewer von der Original- zur Textversion.",
     "helpS10TextCreate": "Wenn kein Text vorhanden ist, wählen Sie Textversion erstellen. Wenn bereits Text vorhanden ist, können Sie ihn manuell bearbeiten oder neu generieren. Details zum Anbieter-Token und die geschätzte Bildeingabe werden unter dem generierten Text angezeigt.",
     "helpS10TextReview": "Überprüfen Sie immer den generierten Text. AI kann alte Scans, Abkürzungen, Stichzahlen, kontrastarme Seiten und unklare Diagrammsymbole falsch lesen.",
-    "helpS10TextAISetup": "Administratoren konfigurieren dies unter Einstellungen -> Admin -> AI / Texterkennung. Verwenden Sie einen OpenAI-kompatiblen Endpunkt von OpenAI, Ollama oder LM Studio mit einem vision-fähigen Modell. Beim Modellabruf werden die verfügbaren Modellnamen aufgelistet. Maximale Token und Temperaturen werden gesendet, wenn Text generiert wird.",
+    "helpS10TextAISetup": "Administratoren speichern die gemeinsame Verbindung unter Einstellungen → Admin → KI / Texterkennung. Wähle einen lokalen oder gehosteten API-Endpunkt oder die bestehende ChatGPT-Abo-Verbindung. Seitenerkennung benötigt Bildunterstützung. Der folgende Abschnitt Strickanleitung und KI-Einstellungen erklärt Aufgabenüberschreibungen, lokale Adressen, Tests und Grenzen.",
     "helpS10TextPrompt": "Diagramme und Legenden werden während der Überprüfung manuell als Bildeinfügungen hinzugefügt. Mit dem Diagramm-Tool können Sie einen Ausschnitt ausrichten, drehen und entzerren, das Raster anpassen, die Hintergrundvorschau verwischen und die Linienstärke ändern. Es interpretiert Symbole nicht in schriftlichen Anweisungen.",
     "helpS10Title": "Einstellungen",
     "helpS10Intro": "Öffnen Sie das Menü und dann Einstellungen auf dem Mobilgerät. Auf dem Desktop befinden sich die Einstellungen im unteren Teil der Seitenleiste.",

@@ -10,6 +10,17 @@ export const language = {
 };
 
 const hu = {
+    helpAIPrivacy: "Ellenőrizze a feladatok mentett kapcsolatát és modelljét. A tartalom a beállított szolgáltatáshoz kerül; a helyi kérések soha nem váltanak automatikusan felhőre. A mentett útmutatók kikapcsolt készítés mellett is olvashatók.",
+    helpLabelAIPrivacy: "Hová kerül a minta tartalma",
+    helpGuidedJobs: "A készítés a háttérben folytatódik és megjelenik a munkasorban. Az API-feladatok újraindítás után ellenőrzőponttól folytathatók. A ChatGPT-előfizetéshez a csatlakoztatott tulajdonos jóváhagyása kell, újraindítás után ismét. Ha a forrás vagy a beállítás változik, törölje a várakozó feladatot és indítson újat. Az előző útmutató az új sikeres elkészültéig megmarad.",
+    helpGuidedReading: "A mintanézetben nyissa meg az Útmutató fület; mobilon az olvasási nézet vezérlőit használja. Készítse el, majd válasszon méretet és opciókat. A képekhez képfelismerés kell; szöveges PDF-ből szövegmodell is készíthet útmutatót. Nyissa meg a forrásoldalakat, és ellenőrizze az MI utasításait és számait az eredetiben. A méret és olvasási hely fiókonként mentődik.",
+    helpAIAdvanced: "Mentés után frissítse a modelleket és képességeket, majd külön tesztelje a kapcsolatot, JSON-t és képfelismerést. A kapcsolat nem igazolja a képfelismerést vagy a minta pontosságát. Helyben alapból egy kérés fut. A kontextust az alkalmazásban és kiszolgálón is állítsa be, engedjen elég kimenetet és időt; ismeretlen támogatásnál használja a modell alapértelmezett gondolkodását.",
+    helpAILocal: "Ha az alkalmazás a modellkiszolgálón fut, LM Studio esetén http://127.0.0.1:1234/v1, Ollama esetén http://127.0.0.1:11434/v1 használható. Docker Desktop alatt a 127.0.0.1 helyett host.docker.internal kell; más gépnél annak LAN-címét használja. Linux Docker esetén host-gateway hozzárendelés kellhet. Az alkalmazás kiszolgálójának el kell érnie a végpontot. Válasszon típust és modellt; hitelesítés nélkül válassza a „Ne használjon API-kulcsot ehhez a feladathoz” lehetőséget.",
+    helpLabelLocalAI: "LM Studio és Ollama",
+    helpAITasks: "Az oldalbeolvasás, tisztítás, útmutatókészítés és képfelismerés felülírhatja a közös beállításokat. Az üres mezők az alapértékeket öröklik; az útmutató képfelismerése az oldalbeolvasást örökli. Külön képfelismerő és szövegmodell használható.",
+    helpGuidedSetup: "Az adminisztrátor menti és engedélyezi a közös kapcsolatot a Beállítások → Admin → MI / Szövegfelismerés részben, majd bekapcsolja az útmutatót az MI-feladatok kártyáján. Ezt külön kell menteni. Hozzáférés nélkül kérje az adminisztrátort.",
+    helpGuidedIntro: "Az útmutató PDF-ekből vagy beolvasott képekből készít mérethez igazított, csak olvasható változatot. Opcionális, alapból kikapcsolt. Az eredeti, a szövegváltozat és a projekteszközök megmaradnak.",
+    helpGuidedTitle: "Kötési útmutató és MI-beállítások",
     guidedKeyless: "Ne használjon API-kulcsot ehhez a feladathoz",
 
 "guided_guidedTab": "Guided",
@@ -1319,7 +1330,7 @@ Knitting Library`,
     helpS10TextOpen: "Nyiss meg egy mintát, és válts az Eredeti nézetről a Szövegverzióra a néző tetején.",
     helpS10TextCreate: "Ha még nincs szöveg, válaszd a Szövegverzió létrehozását. Ha már van, kézzel szerkesztheted vagy újragenerálhatod. A szolgáltató tokenadatai és a becsült képbemenet a generált szöveg alatt jelennek meg.",
     helpS10TextReview: "Mindig ellenőrizd a generált szöveget. Az AI félreolvashat régi szkenneléseket, rövidítéseket, szemszámokat, gyenge kontrasztú oldalakat és homályos diagramszimbólumokat.",
-    helpS10TextAISetup: "Adminok a Beállítások -> Admin -> AI / szövegfelismerés alatt állítják be. Használj OpenAI-kompatibilis OpenAI, Ollama vagy LM Studio végpontot képfelismerésre képes modellel. A modell lekérése csak modellneveket listáz; a max tokenek és temperature értékek generáláskor kerülnek elküldésre.",
+    helpS10TextAISetup: "Az adminisztrátorok a Beállítások → Admin → MI / Szövegfelismerés részben mentik a közös kapcsolatot. Helyi vagy távoli API-végpont, illetve a meglévő ChatGPT-előfizetés választható. Az oldalbeolvasáshoz képfelismerés kell. A Kötési útmutató és MI-beállítások rész ismerteti a feladatonkénti beállításokat, helyi címeket, teszteket és korlátokat.",
     helpS10TextPrompt: "A diagramok és jelmagyarázatok ellenőrzés közben képként adhatók hozzá. A diagram eszközzel igazíthatod, forgathatod és kiegyenesítheted a kivágást, állíthatod a rácsot, elmoshatod a háttér-előnézetet és módosíthatod a vonalvastagságot; nem értelmezi a szimbólumokat írott utasításokká.",
     helpS10Title: "Beállítások",
     helpS10Intro: "Mobilon nyisd meg a Menüt, majd a Beállításokat. Asztali nézetben a Beállítások az oldalsáv alsó részén található.",

@@ -10,6 +10,17 @@ export const language = {
 };
 
 const en = {
+    helpAIPrivacy: "Check each task’s saved connection and model before generating. Content is sent to the configured service; local requests never automatically fall back to a cloud service. Disabling generation keeps saved guides readable.",
+    helpLabelAIPrivacy: "Where pattern content goes",
+    helpGuidedJobs: "Builds run in the background and appear in the work queue. API builds can resume from checkpoints after a restart. ChatGPT subscription builds require approval from the connected owner, and renewed approval after a restart. If source or AI settings change, cancel the waiting build and start a new one. Rebuilding keeps the previous guide until a new one succeeds.",
+    helpGuidedReading: "Open Guided in the recipe viewer; on mobile, use the reading-view controls. Build a guide and select your size and options. Scans need a vision model; usable text PDFs can use a text-only model for guide generation. Follow source-page links and compare AI-generated instructions and numbers with the original. Size and reading position are saved per account.",
+    helpAIAdvanced: "Save settings, refresh models and capabilities, then test connection, JSON and vision separately. A connection test alone does not confirm vision support or pattern accuracy. Local servers default to one request at a time. Set context in both the app and model server, allow enough output and timeout, and use the model’s default thinking setting when support is unknown.",
+    helpAILocal: "When the app runs directly on the model server, use http://127.0.0.1:1234/v1 for LM Studio or http://127.0.0.1:11434/v1 for Ollama. In Docker Desktop, replace 127.0.0.1 with host.docker.internal; on another machine, use its LAN address. Linux Docker may need a host-gateway mapping. The app server must reach the endpoint. Select its type and model; choose “Use no API key for this task” if it needs no authentication.",
+    helpLabelLocalAI: "LM Studio and Ollama",
+    helpAITasks: "Scanning, cleanup, guide generation and guide vision can override shared settings. Empty fields inherit defaults; guide vision inherits scanning. This lets a vision model read scans while a separate text model builds the guide.",
+    helpGuidedSetup: "An admin first saves and enables the shared connection under Settings → Admin → AI / Text recognition, then enables Guided knitting in the AI tasks card. Save that card separately. If you cannot access these settings, ask your administrator.",
+    helpGuidedIntro: "Guided knitting creates a read-only, size-aware guide from PDFs or scanned images. It is optional and off by default. Your original pattern, text version and project tools remain available.",
+    helpGuidedTitle: "Guided knitting and AI settings",
     guidedKeyless: "Use no API key for this task",
 
 "guided_guidedTab": "Guided",
@@ -1320,7 +1331,7 @@ Knitting Library`,
     helpS10TextOpen:        "Open a recipe and switch from Original to Text version at the top of the viewer.",
     helpS10TextCreate:      "If no text exists, choose Create text version. If text already exists, you can edit it manually or regenerate it. Provider token details and estimated image input are shown below the generated text.",
     helpS10TextReview:      "Always review generated text. AI can misread old scans, abbreviations, stitch counts, low contrast pages, and unclear diagram symbols.",
-    helpS10TextAISetup:     "Admins configure this under Settings -> Admin -> AI / Text recognition. Use an OpenAI-compatible endpoint from OpenAI, Ollama, or LM Studio with a vision-capable model. Model fetching lists available model names; max tokens and temperatures are sent when text is generated.",
+    helpS10TextAISetup:     "Admins save the shared connection under Settings → Admin → AI / Text recognition. Choose a hosted or local API endpoint, or the existing ChatGPT subscription connection. Scanning needs vision support. The Guided knitting and AI settings section below explains task overrides, local addresses, tests and limits.",
     helpS10TextPrompt:      "Diagrams and legends are added manually during review as image inserts. The diagram tool lets you align, rotate and deskew a crop, adjust the grid, blur the background preview and change line thickness; it does not interpret symbols into written instructions.",
     helpS10Title:           "Settings",
     helpS10Intro:           "Open Menu, then Settings on mobile. On desktop, Settings is in the lower part of the sidebar.",
