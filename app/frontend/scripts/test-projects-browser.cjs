@@ -139,6 +139,27 @@ let browser, page;
   await page.reload();
   await page.locator('.projects-grid').waitFor();
   await page.screenshot({ path: path.join(output, 'projects-desktop.png'), fullPage: true, animations: 'disabled' });
+  const fallback = page.locator('.projects-grid img[data-project-fallback=true]').first();
+  await fallback.scrollIntoViewIfNeeded();
+  await page.waitForFunction(() => [...document.querySelectorAll('.projects-grid img[data-project-fallback]')].some(img => img.complete && img.naturalWidth > 0));
+  assert((await fallback.getAttribute('src')).endsWith('/images/project-placeholder.jpg'));
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.locator('.collection-view-switcher').getByRole('button', { name: 'Small', exact: true }).click();
+  await page.evaluate(() => window.scrollTo(0, 0));
+  assert.equal(await page.locator('.projects-grid').evaluate(el => getComputedStyle(el).gridTemplateColumns.split(' ').length), 2);
+  assert(await page.locator('.project-card').evaluateAll(cards => cards.slice(0, 4).every(card => card.getBoundingClientRect().height < 260)), 'Four compact cards fit in two rows');
+  await page.screenshot({ path: path.join(output, 'projects-compact-reference-mobile.png'), fullPage: true, animations: 'disabled' });
+  // Missing recipe thumbnails also use the supplied default rather than broken images.
+  const thumbnails = '**/api/recipes/*/thumbnail*';
+  await page.route(thumbnails, route => route.fulfill({ status: 404 }));
+  await page.reload();
+  await page.locator('.projects-grid').waitFor();
+  await page.waitForFunction(() => [...document.querySelectorAll('.projects-grid .project-card')].filter(card => card.querySelector('.project-details-link')).every(card => card.querySelector('img')?.dataset.projectFallback === 'true'));
+  await page.unroute(thumbnails);
+  await page.reload();
+  await page.locator('.projects-grid').waitFor();
+  await page.setViewportSize({ width: 1440, height: 1000 });
+
   const toolbarMetrics = () => page.locator('.collection-toolbar').evaluate(toolbar => {
     const style = selector => { const element = toolbar.querySelector(selector), css = getComputedStyle(element); return {
       background: css.backgroundColor, color: css.color, fontSize: css.fontSize, fontFamily: css.fontFamily,
@@ -173,7 +194,7 @@ let browser, page;
     }
     for (const [size, label, columns] of [['small', 'Small', 3], ['medium', 'Medium', 2], ['large', 'Large', 1]]) {
       await page.locator('.collection-view-switcher').getByRole('button', { name: label, exact: true }).click();
-      assert.equal(await page.locator('.projects-grid').evaluate(el => getComputedStyle(el).gridTemplateColumns.split(' ').length), columns, `${size} has ${columns} columns at ${width}`);
+      assert.equal(await page.locator('.projects-grid').evaluate(el => getComputedStyle(el).gridTemplateColumns.split(' ').length), (width <= 640 && size === 'small' ? 2 : columns), `${size} columns at ${width}`);
       assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${size} cards fit at ${width}`);
       assert(await page.locator('.projects-grid .project-card').evaluateAll(cards => cards.every(card => Math.abs(card.querySelector('.project-cover').getBoundingClientRect().top - card.getBoundingClientRect().top) <= 2)), 'Card covers align at the top');
       if (width === 390 || width === 1440) await page.screenshot({ path: path.join(output, `projects-size-${size}-${width}.png`), fullPage: true, animations: 'disabled' });
@@ -202,11 +223,14 @@ let browser, page;
     await page.locator('.project-picker').waitFor({ state: 'detached' });
     await page.locator('.project-workspace-back').click();
     await page.locator('.projects-grid').waitFor();
-    // The explicit recipe shortcut returns to the list, rather than entering a project.
-    await page.locator('.project-details-link').first().click();
-    await page.locator('.viewer').waitFor();
-    await page.locator(width >= 900 ? '.viewer-back' : '.mobile-nav-back').click();
-    await page.locator('.projects-grid').waitFor();
+    // Compact phone cards open projects; the recipe shortcut remains on desktop.
+    if (width > 640) {
+      await page.locator('.project-details-link').first().click();
+      await page.locator('.viewer').waitFor();
+      await page.locator(width >= 900 ? '.viewer-back' : '.mobile-nav-back').click();
+      await page.locator('.projects-grid').waitFor();
+    }
+
 
   }
   await page.setViewportSize({ width: 390, height: 900 });
@@ -263,5 +287,5 @@ let browser, page;
   assert.equal(await page.locator('.project-attach-recipe').count(), 0);
   assert.equal(await page.locator('.project-delete').count(), 0);
   assert.deepEqual(errors, []);
-  console.log('PASS matching Projects/Recipes/Inventory toolbars, card sizes and tool visibility persistence, compact mobile search/add, authenticated Projects creation, multiple yarns, finish/reopen, attachment popup, standalone/shared tools, project-first navigation and Back destinations, duplicates, filters, restoration, mobile/desktop, and translated light/dark layouts');
+  console.log('PASS matching Projects/Recipes/Inventory toolbars, compact two-column mobile cards, supplied image fallback, card sizes and tool visibility persistence, compact mobile search/add, authenticated Projects creation, multiple yarns, finish/reopen, attachment popup, standalone/shared tools, project-first navigation and Back destinations, duplicates, filters, restoration, mobile/desktop, and translated light/dark layouts');
 })().catch(async error => { console.error(error); if (page) { await page.screenshot({ path: path.join(output, 'projects-failure.png'), fullPage: true, animations: 'disabled' }); console.error((await page.locator('body').innerText()).slice(0, 2500)); } process.exitCode = 1; }).finally(async () => { await browser?.close(); });
