@@ -10,6 +10,13 @@ export const language = {
 };
 
 const fr = {
+    "helpS5ToolLayout": "Les outils du projet regroupent compteur de tours, compteurs nommés, valeurs enregistrées, calculateur et notes personnelles. Les compteurs enregistrés apparaissent à côté sur ordinateur et en dessous sur téléphone. Objectif / étape définit un objectif facultatif de tours terminés, sans modifier le pourcentage manuel du projet.",
+    "projectToolGoal": "Objectif / étape",
+    "projectToolGoalTarget": "Nombre de tours terminés visé",
+    "projectToolClearGoal": "Effacer l’objectif",
+    "projectToolSavedCounters": "Compteurs enregistrés",
+    "projectToolShapeHint": "Calculer des augmentations ou diminutions régulières.",
+    "projectToolNotesHint": "Vos notes personnelles de tricot sont enregistrées automatiquement.",
     ocrIntroTitle: "Une version lisible de votre modèle",
     ocrIntroDescription: "Transformez les pages originales en texte modifiable. L’IA lit les pages, puis vous vérifiez le résultat avant de l’enregistrer.",
     ocrIntroRead: "Suivez la progression de la lecture et de la préparation des pages.",

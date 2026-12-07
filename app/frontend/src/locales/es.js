@@ -10,6 +10,13 @@ export const language = {
 };
 
 const es = {
+    "helpS5ToolLayout": "Las herramientas del proyecto reúnen el contador de vueltas, contadores con nombre, valores guardados, calculadora y notas personales. Los contadores guardados aparecen al lado en ordenador y debajo en móvil. Meta / etapa establece un objetivo opcional de vueltas completadas sin cambiar el porcentaje manual del proyecto.",
+    "projectToolGoal": "Meta / etapa",
+    "projectToolGoalTarget": "Objetivo de vueltas completadas",
+    "projectToolClearGoal": "Quitar meta",
+    "projectToolSavedCounters": "Contadores guardados",
+    "projectToolShapeHint": "Calcula aumentos o disminuciones repartidos uniformemente.",
+    "projectToolNotesHint": "Tus notas personales de tejido se guardan automáticamente.",
     ocrIntroTitle: "Una versión legible de tu patrón",
     ocrIntroDescription: "Convierte las páginas originales en texto editable. La IA lee las páginas y tú revisas el resultado antes de guardarlo.",
     ocrIntroRead: "Sigue el progreso de la lectura y preparación de las páginas.",

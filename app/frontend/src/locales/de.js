@@ -10,6 +10,13 @@ export const language = {
 };
 
 const de = {
+    "helpS5ToolLayout": "Die Projektwerkzeuge bieten Rundenzähler, benannte Zähler, gespeicherte Zählstände, Zu-/Abnahmerechner und persönliche Notizen. Gespeicherte Zähler stehen am Computer daneben und auf dem Handy darunter. Ziel / Etappe legt ein optionales Ziel für abgeschlossene Runden fest und ändert nicht den manuellen Projektfortschritt.",
+    "projectToolGoal": "Ziel / Etappe",
+    "projectToolGoalTarget": "Ziel für abgeschlossene Runden",
+    "projectToolClearGoal": "Ziel entfernen",
+    "projectToolSavedCounters": "Gespeicherte Zähler",
+    "projectToolShapeHint": "Gleichmäßig verteilte Zu- oder Abnahmen berechnen.",
+    "projectToolNotesHint": "Ihre persönlichen Stricknotizen werden automatisch gespeichert.",
     ocrIntroTitle: "Eine lesbare Version deiner Anleitung",
     ocrIntroDescription: "Wandle die Originalseiten in bearbeitbaren Text um. Die KI liest die Seiten, dann prüfst du das Ergebnis vor dem Speichern.",
     ocrIntroRead: "Verfolge den Fortschritt beim Lesen und Aufbereiten der Seiten.",

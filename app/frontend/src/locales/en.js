@@ -10,6 +10,13 @@ export const language = {
 };
 
 const en = {
+    "helpS5ToolLayout": "In Project tools, use the round counter, named counters, saved counts, shaping calculator and personal notes. Saved counters sit beside the main tool on desktop and below it on phones. Goal / milestone sets an optional target for completed rounds; it does not change the project’s manual progress percentage.",
+    "projectToolGoal": "Goal / milestone",
+    "projectToolGoalTarget": "Target completed rounds",
+    "projectToolClearGoal": "Clear goal",
+    "projectToolSavedCounters": "Saved counters",
+    "projectToolShapeHint": "Calculate evenly spaced increases or decreases.",
+    "projectToolNotesHint": "Your personal knitting notes, saved automatically.",
     ocrIntroTitle: "A readable version of your pattern",
     ocrIntroDescription: "Turn the original pages into editable text. AI reads the pages, then you check the result before saving.",
     ocrIntroRead: "Follow real progress as the pages are read and prepared.",

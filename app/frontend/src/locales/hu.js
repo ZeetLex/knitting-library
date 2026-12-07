@@ -10,6 +10,13 @@ export const language = {
 };
 
 const hu = {
+    "helpS5ToolLayout": "A projekteszközök körszámlálót, elnevezett számlálókat, mentett értékeket, számológépet és személyes jegyzeteket kínálnak. A mentett számlálók számítógépen mellette, telefonon alatta láthatók. A Cél / mérföldkő a befejezett körök választható célértéke, és nem módosítja a projekt kézi haladási százalékát.",
+    "projectToolGoal": "Cél / mérföldkő",
+    "projectToolGoalTarget": "Befejezett körök célértéke",
+    "projectToolClearGoal": "Cél törlése",
+    "projectToolSavedCounters": "Mentett számlálók",
+    "projectToolShapeHint": "Egyenletes szaporítások vagy fogyasztások számítása.",
+    "projectToolNotesHint": "A személyes kötésjegyzeteid automatikusan mentődnek.",
     ocrIntroTitle: "A minta olvasható változata",
     ocrIntroDescription: "Alakítsd az eredeti oldalakat szerkeszthető szöveggé. Az MI elolvassa az oldalakat, te pedig mentés előtt ellenőrzöd az eredményt.",
     ocrIntroRead: "Kövesd az oldalak olvasásának és előkészítésének folyamatát.",

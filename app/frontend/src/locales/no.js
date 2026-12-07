@@ -10,6 +10,13 @@ export const language = {
 };
 
 const no = {
+    "helpS5ToolLayout": "I Prosjektverktøy finner du omgangsteller, navngitte tellere, lagrede tellinger, øke-/fellingskalkulator og personlige notater. Lagrede tellere vises ved siden av hovedverktøyet på datamaskin og under på mobil. Mål / delmål angir et valgfritt mål for fullførte omganger og endrer ikke prosjektets manuelle fremdriftsprosent.",
+    "projectToolGoal": "Mål / delmål",
+    "projectToolGoalTarget": "Mål for fullførte omganger",
+    "projectToolClearGoal": "Fjern mål",
+    "projectToolSavedCounters": "Lagrede tellere",
+    "projectToolShapeHint": "Beregn jevnt fordelte økninger eller fellinger.",
+    "projectToolNotesHint": "Dine personlige strikkenotater lagres automatisk.",
     ocrIntroTitle: "En lesbar versjon av oppskriften",
     ocrIntroDescription: "Gjør originalsidene om til redigerbar tekst. KI leser sidene, og du kontrollerer resultatet før du lagrer.",
     ocrIntroRead: "Følg fremdriften mens sidene leses og klargjøres.",

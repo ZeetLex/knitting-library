@@ -6,6 +6,7 @@ import { projectDate } from '../utils/projectTime.mjs';
 import { projectRequest, thumbnailUrl } from '../utils/api';
 import KnittingToolbar from '../components/KnittingToolbar';
 import ProjectRecipePicker from '../components/ProjectRecipePicker';
+import './ProjectTools.css';
 
 function Cover({ recipe, ...props }) {
   const [broken, setBroken] = useState(false);
@@ -163,8 +164,8 @@ export default function ProjectWorkspace({ project, elapsed, onBack, onEdit, onO
       </form> : <p className="project-note-text">{project.notes || '—'}</p>}
     </section>
     <section id="project-panel-tools" role="tabpanel" aria-labelledby="project-tab-tools" hidden={tab !== 'tools'} className="project-tools-panel">
-      {toolsOpened && <><p className="project-tools-hint">{t(project.recipe ? 'projectToolsRecipeHint' : 'projectToolsStandaloneHint')}</p>
-      <KnittingToolbar key={project.recipe_id ? 'recipe:' + project.recipe_id : 'project:' + project.id} scope={project.recipe_id ? 'recipe' : 'project'} recipeId={project.recipe_id} projectId={project.id} t={t} title={t('projectTools')} notesPlaceholder={t('projectToolNotesPlaceholder')} flushRef={flushTools} embedded open /></>}
+      {toolsOpened && <>
+      <KnittingToolbar key={project.recipe_id ? 'recipe:' + project.recipe_id : 'project:' + project.id} scope={project.recipe_id ? 'recipe' : 'project'} recipeId={project.recipe_id} projectId={project.id} t={t} title={t('projectTools')} notesPlaceholder={t('projectToolNotesPlaceholder')} flushRef={flushTools} variant="project-workspace" description={t(project.recipe ? 'projectToolsRecipeHint' : 'projectToolsStandaloneHint')} embedded open /></>}
     </section>
     {recipePicker && <ProjectRecipePicker recipeId={project.recipe_id} onClose={() => setRecipePicker(false)} onSelect={async recipe => {
       await flushTools.current?.(); onChanged(await projectRequest('/' + project.id + '/recipe', 'PUT', { recipe_id: recipe?.id || null }));
