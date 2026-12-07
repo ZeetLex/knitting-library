@@ -330,12 +330,12 @@
 .project-tag-editor form input { width: 100%; box-sizing: border-box; }
 .project-surface .project-enter-recipe {
   width: 100%;
-  min-height: 52px;
-  margin-top: 16px;
-  padding: 12px 18px;
+  min-height: 44px;
+  margin-top: 10px;
+  padding: 8px 12px;
   background: var(--text-primary);
   color: var(--card-bg);
   border-color: var(--text-primary);
-  font-size: 16px;
+  font-size: 14px;
 }
 .project-enter-arrow { margin-left: auto; transform: rotate(180deg); }
