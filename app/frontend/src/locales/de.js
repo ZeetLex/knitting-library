@@ -10,6 +10,7 @@ export const language = {
 };
 
 const de = {
+    "homeProjectChooseView": "Ansicht wählen",
     "helpS5ToolLayout": "Die Projektwerkzeuge bieten Rundenzähler, benannte Zähler, gespeicherte Zählstände, Zu-/Abnahmerechner und persönliche Notizen. Gespeicherte Zähler stehen am Computer daneben und auf dem Handy darunter. Ziel / Etappe legt ein optionales Ziel für abgeschlossene Runden fest und ändert nicht den manuellen Projektfortschritt.",
     "projectToolGoal": "Ziel / Etappe",
     "projectToolGoalTarget": "Ziel für abgeschlossene Runden",
@@ -1261,7 +1262,7 @@ const de = {
     "helpS1Title": "Erste Schritte",
     "helpS1Intro": "Willkommen in der Knitting Library – einer persönlichen, selbst gehosteten Bibliothek für alle Ihre Strickmuster.",
     "helpS1SignIn": "Melden Sie sich mit Ihrem Benutzernamen und Passwort an. Ihre Sitzung bleibt 30 Tage lang aktiv.",
-    "helpS1Home": "Zuhause ist Ihr Dashboard. Es zeigt die Anzahl der Anleitungen, aktive Projekte, abgeschlossene Projekte, Gesamtbestände und eine Entdecken-Ansicht für Muster an, mit denen Sie möglicherweise als Nächstes beginnen möchten. Aktive und abgeschlossene Projektkarten auf der Startseite werden von allen Benutzern geteilt und zeigen, wer sie begonnen oder abgeschlossen hat.",
+    "helpS1Home": "Zuhause ist Ihr Dashboard. Es zeigt die Anzahl der Anleitungen, aktive Projekte, abgeschlossene Projekte, Gesamtbestände und eine Entdecken-Ansicht für Muster an, mit denen Sie möglicherweise als Nächstes beginnen möchten. Aktive und abgeschlossene Projektkarten auf der Startseite werden von allen Benutzern geteilt und zeigen, wer sie begonnen oder abgeschlossen hat. Bei aktiven Projekten mit verknüpfter Anleitung können Sie auf der Startseite zwischen Anleitung und Projektansicht wählen.",
     "helpS1Nav": "Mobil führt die untere Navigation zu Startseite, Anleitungen, Projekten, Bestand und Menü. Am Computer verwenden Sie die linke Seitenleiste. Der Bestand enthält Garnproben, Garnvorräte, Werkzeuge, Nadeln und Zubehör.",
     "helpS1Logo": "Klicken Sie auf dem Desktop auf das App-Logo in der Seitenleiste, um zur Startseite zurückzukehren. Tippen Sie auf Mobilgeräten in der unteren Navigation auf „Startseite“. Sie können die untere Navigation auch mit dem kleinen Pfeil einklappen und mit der mittleren Schaltfläche wiederherstellen.",
     "helpS2Title": "Rezeptbibliothek",

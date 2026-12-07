@@ -10,6 +10,7 @@ export const language = {
 };
 
 const en = {
+    "homeProjectChooseView": "Choose a view",
     "helpS5ToolLayout": "In Project tools, use the round counter, named counters, saved counts, shaping calculator and personal notes. Saved counters sit beside the main tool on desktop and below it on phones. Goal / milestone sets an optional target for completed rounds; it does not change the project’s manual progress percentage.",
     "projectToolGoal": "Goal / milestone",
     "projectToolGoalTarget": "Target completed rounds",
@@ -1323,7 +1324,7 @@ Knitting Library`,
     helpS1Title:            "Getting Started",
     helpS1Intro:            "Welcome to Knitting Library — a personal, self-hosted library for all your knitting patterns.",
     helpS1SignIn:           "Sign in with your username and password. Your session stays active for 30 days.",
-    helpS1Home:             "Home is your dashboard. It shows recipe counts, active projects, finished projects, inventory totals, and a Discover view for patterns you may want to start next. Active and finished project cards on Home are shared across users and show who started or finished them.",
+    helpS1Home:             "Home is your dashboard. It shows recipe counts, active projects, finished projects, inventory totals, and a Discover view for patterns you may want to start next. Active and finished project cards on Home are shared across users and show who started or finished them. For active projects with an attached recipe, Home lets you choose between the recipe and project view.",
     helpS1Nav:               "On mobile, use the bottom navigation for Home, Recipes, Projects, Inventory and Menu. On desktop, use the sidebar on the left. Inventory contains yarn/thread samples, yarn stock, tools, needles and notions.",
     helpS1Logo:             "On desktop, click the app logo in the sidebar to return Home. On mobile, tap Home in the bottom navigation. You can also collapse the bottom navigation with the small arrow and restore it with the center button.",
     helpS2Title:            "Recipe Library",

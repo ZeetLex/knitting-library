@@ -10,6 +10,7 @@ export const language = {
 };
 
 const no = {
+    "homeProjectChooseView": "Velg visning",
     "helpS5ToolLayout": "I Prosjektverktøy finner du omgangsteller, navngitte tellere, lagrede tellinger, øke-/fellingskalkulator og personlige notater. Lagrede tellere vises ved siden av hovedverktøyet på datamaskin og under på mobil. Mål / delmål angir et valgfritt mål for fullførte omganger og endrer ikke prosjektets manuelle fremdriftsprosent.",
     "projectToolGoal": "Mål / delmål",
     "projectToolGoalTarget": "Mål for fullførte omganger",
@@ -1322,7 +1323,7 @@ Knitting Library`,
     helpS1Title:            "Kom i gang",
     helpS1Intro:            "Velkommen til Strikkebiblioteket — et personlig, selvhostet bibliotek for alle strikkemønstrene dine.",
     helpS1SignIn:           "Logg inn med brukernavn og passord. Økten din forblir aktiv i 30 dager.",
-    helpS1Home:             "Hjem er oversikten din. Den viser antall oppskrifter, aktive prosjekter, ferdige prosjekter, beholdning og en Oppdag-visning for mønstre du kanskje vil starte senere. Aktive og ferdige prosjektkort på Hjem deles på tvers av brukere og viser hvem som startet eller fullførte dem.",
+    helpS1Home:             "Hjem er oversikten din. Den viser antall oppskrifter, aktive prosjekter, ferdige prosjekter, beholdning og en Oppdag-visning for mønstre du kanskje vil starte senere. Aktive og ferdige prosjektkort på Hjem deles på tvers av brukere og viser hvem som startet eller fullførte dem. For pågående prosjekter med tilknyttet oppskrift lar Hjem deg velge mellom oppskriftsvisning og prosjektvisning.",
     helpS1Nav:               "På mobil bruker du bunnmenyen for Hjem, Oppskrifter, Prosjekter, Beholdning og Meny. På datamaskin bruker du sidefeltet til venstre. Beholdning inneholder garn-/trådprøver, garnlager, verktøy, pinner og tilbehør.",
     helpS1Logo:             "På desktop kan du klikke applogoen i sidefeltet for å gå hjem. På mobil trykker du Hjem i bunnmenyen. Du kan også skjule bunnmenyen med den lille pilen og hente den tilbake med midtknappen.",
     helpS2Title:            "Oppskriftsbiblioteket",

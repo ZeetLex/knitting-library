@@ -10,6 +10,7 @@ export const language = {
 };
 
 const es = {
+    "homeProjectChooseView": "Elige una vista",
     "helpS5ToolLayout": "Las herramientas del proyecto reúnen el contador de vueltas, contadores con nombre, valores guardados, calculadora y notas personales. Los contadores guardados aparecen al lado en ordenador y debajo en móvil. Meta / etapa establece un objetivo opcional de vueltas completadas sin cambiar el porcentaje manual del proyecto.",
     "projectToolGoal": "Meta / etapa",
     "projectToolGoalTarget": "Objetivo de vueltas completadas",
@@ -1261,7 +1262,7 @@ const es = {
     "helpS1Title": "Empezando",
     "helpS1Intro": "Bienvenido a Knitting Library, una biblioteca personal y autohospedada para todos sus patrones de tejido.",
     "helpS1SignIn": "Inicia sesión con tu nombre de usuario y contraseña. Tu sesión permanece activa durante 30 días.",
-    "helpS1Home": "El hogar es tu tablero. Muestra recuentos de patrones, proyectos activos, proyectos terminados, totales de inventario y una vista Descubrir para patrones que quizás desee comenzar a continuación. Las tarjetas de proyectos activos y terminados en Inicio se comparten entre los usuarios y muestran quién los inició o terminó.",
+    "helpS1Home": "El hogar es tu tablero. Muestra recuentos de patrones, proyectos activos, proyectos terminados, totales de inventario y una vista Descubrir para patrones que quizás desee comenzar a continuación. Las tarjetas de proyectos activos y terminados en Inicio se comparten entre los usuarios y muestran quién los inició o terminó. En los proyectos activos con un patrón adjunto, Inicio permite elegir entre la vista del patrón y la del proyecto.",
     "helpS1Nav": "En móvil, la navegación inferior da acceso a Inicio, Patrones, Proyectos, Inventario y Menú. En ordenador, utiliza la barra lateral izquierda. El inventario contiene muestras de hilo, existencias, herramientas, agujas y accesorios.",
     "helpS1Logo": "En el escritorio, haga clic en el logotipo de la aplicación en la barra lateral para regresar a Inicio. En dispositivos móviles, toque Inicio en la navegación inferior. También puedes contraer la navegación inferior con la flecha pequeña y restaurarla con el botón central.",
     "helpS2Title": "Biblioteca de patrones",

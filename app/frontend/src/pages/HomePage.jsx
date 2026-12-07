@@ -1,7 +1,7 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState, useRef } from 'react';
 import {
   Activity, BookOpen, CheckCircle, Dice5,
-  FolderOpen, Github, Package, Play, Sparkles, Star,
+  FolderOpen, Github, Package, Play, Sparkles, Star, X, ChevronRight,
 } from 'lucide-react';
 import { useApp } from '../utils/AppContext';
 import { fetchRecipes, fetchStats, thumbnailUrl } from '../utils/api';
@@ -80,7 +80,7 @@ function HomeProjectCard({ project, onOpen }) {
   const { t, language } = useApp();
   const [broken, setBroken] = useState(false);
   useEffect(() => setBroken(false), [project.recipe?.id, project.recipe?.thumbnail_version]);
-  return <button className="home-recipe-card home-project-card" onClick={() => onOpen(project)}>
+  return <button className="home-recipe-card home-project-card" aria-haspopup={!project.finished_at && project.recipe ? 'dialog' : undefined} onClick={() => onOpen(project)}>
     <div className="home-recipe-thumb"><img alt="" loading="lazy"
       src={project.recipe?.thumbnail_path && !broken ? thumbnailUrl(project.recipe.id, project.recipe.thumbnail_version) : '/images/project-placeholder.jpg'}
       onError={() => setBroken(true)} /></div>
@@ -91,6 +91,45 @@ function HomeProjectCard({ project, onOpen }) {
       <span>{t(project.finished_at ? 'finishedAt' : 'startedAt')}: {projectDate(project.finished_at || project.started_at).toLocaleDateString(getLanguageLocale(language))}</span>
     </div>
   </button>;
+}
+
+function HomeProjectChooser({ project, onClose, onProject, onRecipe, t }) {
+  const dialogRef = useRef(null);
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    const previousOverflow = document.body.style.overflow;
+    const previousFocus = document.activeElement;
+    document.body.style.overflow = 'hidden';
+    dialog.showModal();
+    dialog.querySelector('.home-project-chooser-actions button:last-child')?.focus();
+    return () => {
+      dialog.close();
+      document.body.style.overflow = previousOverflow;
+      if (previousFocus?.isConnected) previousFocus.focus({ preventScroll: true });
+    };
+  }, []);
+  const dismissBackdrop = event => {
+    if (event.target !== event.currentTarget) return;
+    const rect = event.currentTarget.getBoundingClientRect();
+    if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) onClose();
+  };
+  const keepFocusInside = event => {
+    if (event.key !== 'Tab') return;
+    const controls = [...event.currentTarget.querySelectorAll('button:not(:disabled)')];
+    const first = controls[0], last = controls[controls.length - 1];
+    if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
+    if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
+  };
+  return <dialog ref={dialogRef} className="home-project-chooser" aria-labelledby="home-project-chooser-title"
+    onKeyDown={keepFocusInside} onCancel={e => { e.preventDefault(); onClose(); }} onClick={dismissBackdrop}>
+    <button className="home-project-chooser-close" onClick={onClose} aria-label={t('cancel')}><X size={19} /></button>
+    <p>{t('homeProjectChooseView')}</p>
+    <h2 id="home-project-chooser-title">{project.name}</h2>
+    <div className="home-project-chooser-actions">
+      <button onClick={onRecipe}><BookOpen size={23} /><span>{t('projectOpenRecipe')}</span><ChevronRight size={19} /></button>
+      <button onClick={onProject}><FolderOpen size={23} /><span>{t('projectOpen')}</span><ChevronRight size={19} /></button>
+    </div>
+  </dialog>;
 }
 
 function MobileLatestRelease({ release }) {
@@ -160,6 +199,11 @@ export default function HomePage({ onOpenProject, onOpenRecipe, onNavigate, onAd
   const [loading, setLoading] = useState(true);
   const [panel, setPanel] = useState('active');
   const [randomSeed, setRandomSeed] = useState(0);
+  const [choosingProject, setChoosingProject] = useState(null);
+  const openHomeProject = project => {
+    if (!project.finished_at && project.recipe) setChoosingProject(project);
+    else onOpenProject(project);
+  };
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -260,7 +304,7 @@ export default function HomePage({ onOpenProject, onOpenRecipe, onNavigate, onAd
           {loading ? (
             Array.from({ length: 3 }).map((_, i) => <div key={i} className="home-card-skeleton skeleton" />)
           ) : current.items.length > 0 ? (
-            current.items.map(recipe => recipe.started_at ? <HomeProjectCard key={recipe.id} project={recipe} onOpen={onOpenProject} /> : (
+            current.items.map(recipe => recipe.started_at ? <HomeProjectCard key={recipe.id} project={recipe} onOpen={openHomeProject} /> : (
               <MiniRecipeCard
                 key={recipe.id}
                 recipe={recipe}
@@ -285,7 +329,7 @@ export default function HomePage({ onOpenProject, onOpenRecipe, onNavigate, onAd
               key={key}
               panelKey={key}
               panel={projectPanel}
-              onOpenProject={onOpenProject}
+              onOpenProject={openHomeProject}
               loading={loading}
               onOpenRecipe={onOpenRecipe}
               onNavigate={onNavigate}
@@ -296,6 +340,9 @@ export default function HomePage({ onOpenProject, onOpenRecipe, onNavigate, onAd
           ))}
         </div>
       </section>
+      {choosingProject && <HomeProjectChooser project={choosingProject} t={t} onClose={() => setChoosingProject(null)}
+        onProject={() => { setChoosingProject(null); onOpenProject(choosingProject); }}
+        onRecipe={() => { setChoosingProject(null); onOpenRecipe(choosingProject.recipe.id, 'original', choosingProject, { view: 'home', projectId: null }); }} />}
     </div>
   );
 }

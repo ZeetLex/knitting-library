@@ -10,6 +10,7 @@ export const language = {
 };
 
 const hu = {
+    "homeProjectChooseView": "Válassz nézetet",
     "helpS5ToolLayout": "A projekteszközök körszámlálót, elnevezett számlálókat, mentett értékeket, számológépet és személyes jegyzeteket kínálnak. A mentett számlálók számítógépen mellette, telefonon alatta láthatók. A Cél / mérföldkő a befejezett körök választható célértéke, és nem módosítja a projekt kézi haladási százalékát.",
     "projectToolGoal": "Cél / mérföldkő",
     "projectToolGoalTarget": "Befejezett körök célértéke",
@@ -1322,7 +1323,7 @@ Knitting Library`,
     helpS1Title: "Első lépések",
     helpS1Intro: "Üdvözlünk a Kötőkönyvtárban — egy saját, helyileg hosztolt személyes tárhelyen a kötésmintáid számára.",
     helpS1SignIn: "Jelentkezz be a felhasználóneveddel és jelszavaddal. A munkameneted 30 napig aktív marad.",
-    helpS1Home: "A Kezdőlap az irányítópultod. Láthatod a minták számát, az aktív projekteket, a kész projekteket, a készlet összesítését és a Felfedezés nézetet. A Kezdőlapon az aktív és befejezett projektkártyák minden felhasználó projektjeit mutatják, és jelzik, ki kezdte vagy fejezte be őket.",
+    helpS1Home: "A Kezdőlap az irányítópultod. Láthatod a minták számát, az aktív projekteket, a kész projekteket, a készlet összesítését és a Felfedezés nézetet. A Kezdőlapon az aktív és befejezett projektkártyák minden felhasználó projektjeit mutatják, és jelzik, ki kezdte vagy fejezte be őket. A mintával rendelkező aktív projekteknél a Kezdőlapon választhatsz a minta és a projekt nézete között.",
     helpS1Nav:               "Mobilon az alsó navigációval érheted el a Kezdőlap, Minták, Projektek, Készlet és Menü részeket. Számítógépen a bal oldali oldalsávot használd. A Készlet fonalmintákat, fonalkészletet, eszközöket, tűket és kellékeket tartalmaz.",
     helpS1Logo: "Asztali nézetben kattints az oldalsávban lévő app logóra a Kezdőlaphoz. Mobilon használd az alsó Kezdőlap gombot. Az alsó navigációt a kis nyíllal elrejtheted, majd a középső gombbal visszahozhatod.",
     helpS2Title: "Mintakönyvtár",

@@ -10,6 +10,7 @@ export const language = {
 };
 
 const fr = {
+    "homeProjectChooseView": "Choisir une vue",
     "helpS5ToolLayout": "Les outils du projet regroupent compteur de tours, compteurs nommés, valeurs enregistrées, calculateur et notes personnelles. Les compteurs enregistrés apparaissent à côté sur ordinateur et en dessous sur téléphone. Objectif / étape définit un objectif facultatif de tours terminés, sans modifier le pourcentage manuel du projet.",
     "projectToolGoal": "Objectif / étape",
     "projectToolGoalTarget": "Nombre de tours terminés visé",
@@ -1261,7 +1262,7 @@ const fr = {
     "helpS1Title": "Commencer",
     "helpS1Intro": "Bienvenue dans Knitting Library — une bibliothèque personnelle auto-hébergée pour tous vos modèles de tricot.",
     "helpS1SignIn": "Connectez-vous avec votre nom d'utilisateur et votre mot de passe. Votre session reste active pendant 30 jours.",
-    "helpS1Home": "La maison est votre tableau de bord. Il affiche le nombre de modèles, les projets actifs, les projets terminés, les totaux des stocks et une vue Découvrir les modèles que vous souhaiterez peut-être démarrer ensuite. Les fiches de projets actifs et terminés sur Accueil sont partagées entre les utilisateurs et indiquent qui les a commencés ou terminés.",
+    "helpS1Home": "La maison est votre tableau de bord. Il affiche le nombre de modèles, les projets actifs, les projets terminés, les totaux des stocks et une vue Découvrir les modèles que vous souhaiterez peut-être démarrer ensuite. Les fiches de projets actifs et terminés sur Accueil sont partagées entre les utilisateurs et indiquent qui les a commencés ou terminés. Pour les projets actifs avec un modèle associé, l’accueil permet de choisir entre le modèle et la page du projet.",
     "helpS1Nav": "Sur mobile, la navigation du bas donne accès à Accueil, Modèles, Projets, Stock et Menu. Sur ordinateur, utilisez la barre latérale gauche. Le stock contient les échantillons de fil, les réserves, les outils, les aiguilles et les accessoires.",
     "helpS1Logo": "Sur le bureau, cliquez sur le logo de l'application dans la barre latérale pour revenir à l'accueil. Sur mobile, appuyez sur Accueil dans la navigation inférieure. Vous pouvez également réduire la navigation inférieure avec la petite flèche et la restaurer avec le bouton central.",
     "helpS2Title": "Bibliothèque de modèles",

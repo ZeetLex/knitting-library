@@ -175,6 +175,33 @@ let browser, page;
       assert(!/\bIMG\b/.test(await card.textContent()),'No IMG placeholder');
     }
     if(width===390||width===1440)await page.screenshot({path:path.join(output,'home-redesign-'+width+'.png'),fullPage:true});
+    if(width===390||width===1440){
+      const attachedCard=page.locator('.home-project-card:visible').filter({has:page.getByText(project.name,{exact:true})});
+      await attachedCard.click();
+      const chooser=page.getByRole('dialog',{name:project.name,exact:true});
+      await chooser.waitFor();
+      assert((await chooser.boundingBox()).width<=380);
+      await page.screenshot({path:path.join(output,'home-project-chooser-'+width+'.png'),fullPage:true});
+      await page.keyboard.press('Escape');
+      await chooser.waitFor({state:'detached'});
+      assert(await attachedCard.evaluate(el=>el===document.activeElement),'Chooser restores focus');
+      await attachedCard.click();
+      await page.mouse.click(1,1);
+      await chooser.waitFor({state:'detached'});
+      await attachedCard.click();
+      await page.keyboard.press('Tab');
+      assert(await page.evaluate(()=>!!document.activeElement.closest('dialog')),'Focus stays inside chooser');
+      await chooser.getByRole('button',{name:'Open project',exact:true}).click();
+      await page.locator('.project-workspace').waitFor();
+      await page.locator('.project-workspace-back').click();
+      await attachedCard.waitFor();
+      await attachedCard.click();
+      await chooser.getByRole('button',{name:'Open recipe',exact:true}).click();
+      await page.locator('.recipe-project-bar select').waitFor();
+      assert.equal(await page.locator('.recipe-project-bar select').inputValue(),project.id);
+      await page.locator(width>=900?'.viewer-back':'.mobile-nav-back').click();
+      await attachedCard.waitFor();
+    }
     await cards.filter({hasText:standalone.name}).first().click();
     await page.locator('.project-workspace').waitFor();
     assert((await page.locator('.project-hero-cover').getAttribute('src')).includes('project-placeholder'));
@@ -201,8 +228,18 @@ let browser, page;
   await page.reload();
   await page.locator('.collection-view-btn').first().waitFor();
   await page.getByRole('combobox',{name:'Status',exact:true}).selectOption('all');
-  for(const width of [390,1440]){
+  for(const width of [320,390,430,768,1440]){
     await page.setViewportSize({width,height:1000});
+    if(width<900){
+      const filters=await page.locator('.projects-filter-select').all();
+      const sizes=await page.locator('.collection-view-switcher').boundingBox();
+      for(const filter of filters){
+        const box=await filter.boundingBox();
+        assert(Math.abs(box.y+box.height/2-(sizes.y+sizes.height/2))<2,'Filters and card sizes share one row');
+        assert(box.height>=44,'Filter touch target');
+      }
+      if(width===390)await page.screenshot({path:path.join(output,'projects-compact-header-390.png'),fullPage:true});
+    }
     for(const size of ['Small cards','Medium cards','Large cards']){
       const index=['Small cards','Medium cards','Large cards'].indexOf(size);
       await page.locator('.collection-view-btn').nth(index).click();
