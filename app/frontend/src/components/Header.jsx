@@ -107,9 +107,9 @@ export default function Header({
                     </button>
                     <button className="split-drop-item" onClick={() => { setDropOpen(false); onBulkImportClick(); }}>
                       <FolderDown size={15} />
-                      <span>{t('importFolder')}</span>
+                      <span>{t('importRecipe')}</span>
                       {importCount > 0 && <span className="split-drop-badge">{importCount} {t('importPending')}</span>}
-                      <span className="split-drop-hint">{t('workThroughFolder')}</span>
+                      <span className="split-drop-hint">{t('importRecipeHint')}</span>
                     </button>
                   </div>
                 )}

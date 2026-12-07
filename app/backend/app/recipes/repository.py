@@ -880,6 +880,8 @@ def delete_recipe(recipe_id: str, current_user: dict = Depends(get_current_user)
         raise HTTPException(status_code=404, detail="Recipe not found")
     from app.guided.jobs import forget as forget_guides
     forget_guides(conn, recipe_id)
+    conn.execute("DELETE FROM recipe_sources WHERE recipe_id=?", (recipe_id,))
+    conn.execute("DELETE FROM drops_import_jobs WHERE recipe_id=?", (recipe_id,))
     conn.execute("DELETE FROM recipe_categories WHERE recipe_id=?", (recipe_id,))
     conn.execute("DELETE FROM recipe_tags       WHERE recipe_id=?", (recipe_id,))
     from app.projects import project_tools_relink
@@ -1422,53 +1424,52 @@ def import_confirm(recipe_id: str, data: dict, current_user: dict = Depends(get_
     if not title:
         raise HTTPException(status_code=400, detail="Title is required")
     conn = get_db()
-    if not conn.execute("SELECT recipe_id FROM import_queue WHERE recipe_id=? AND status='staged'", (recipe_id,)).fetchone():
-        conn.close()
-        raise HTTPException(status_code=404, detail="Staged recipe not found")
-
-    # Rename folder from temporary UUID to slug-based name
-    new_id, new_dir = _unique_recipe_dir(title)
     old_dir = DATA_DIR / recipe_id
-    if old_dir.exists() and not new_dir.exists():
-        old_dir.rename(new_dir)
-    else:
-        new_id = recipe_id  # fallback: keep original id if rename not possible
-        new_dir = old_dir
-
-    # Compute and store content hash
-    file_data_list = []
-    for f in sorted(new_dir.iterdir()):
-        if f.is_file() and f.name not in ("thumbnail.jpg",) and not f.name.startswith("."):
-            file_data_list.append(f.read_bytes())
-    content_hash = _hash_files(file_data_list) if file_data_list else ""
-
-    # Update recipe record with new id, title, and hash
-    conn.execute("UPDATE recipes SET id=?, title=?, description=?, content_hash=? WHERE id=?",
-                 (new_id, title, data.get("description", ""), content_hash, recipe_id))
-    conn.execute("UPDATE import_queue    SET recipe_id=?, status='done' WHERE recipe_id=?", (new_id, recipe_id))
-    conn.execute("UPDATE recipe_categories SET recipe_id=? WHERE recipe_id=?", (new_id, recipe_id))
-    conn.execute("UPDATE recipe_tags       SET recipe_id=? WHERE recipe_id=?", (new_id, recipe_id))
-    conn.execute("UPDATE project_sessions  SET recipe_id=? WHERE recipe_id=?", (new_id, recipe_id))
-    conn.execute("UPDATE project_feedback  SET recipe_id=? WHERE recipe_id=?", (new_id, recipe_id))
-    conn.execute("UPDATE annotations       SET recipe_id=? WHERE recipe_id=?", (new_id, recipe_id))
-    conn.execute("DELETE FROM recipe_categories WHERE recipe_id=?", (new_id,))
-    conn.execute("DELETE FROM recipe_tags       WHERE recipe_id=?", (new_id,))
-    _save_cats_tags(conn, new_id, data.get("categories", ""), data.get("tags", ""))
-    _log_user_action(
-        conn,
-        current_user,
-        "recipe_added",
-        recipe_id=new_id,
-        recipe_title=title,
-        metadata={"import_group": data.get("group_name", "")},
-    )
-    conn.commit()
-    conn.close()
-    return {"status": "confirmed", "recipe_id": new_id}
+    new_dir = old_dir
+    renamed = False
+    try:
+        conn.execute('BEGIN IMMEDIATE')
+        # Imported metadata already has child rows. Move the recipe and its
+        # references together, validating foreign keys at transaction commit.
+        conn.execute('PRAGMA defer_foreign_keys=ON')
+        if not conn.execute("SELECT recipe_id FROM import_queue WHERE recipe_id=? AND status='staged'", (recipe_id,)).fetchone():
+            raise HTTPException(status_code=404, detail="Staged recipe not found")
+        new_id, new_dir = _unique_recipe_dir(title)
+        if old_dir.exists() and not new_dir.exists():
+            old_dir.rename(new_dir)
+            renamed = True
+        else:
+            new_id, new_dir = recipe_id, old_dir
+        file_data_list = [p.read_bytes() for p in sorted(new_dir.iterdir())
+                          if p.is_file() and p.name != 'thumbnail.jpg' and not p.name.startswith('.')]
+        content_hash = _hash_files(file_data_list) if file_data_list else ''
+        conn.execute("UPDATE recipes SET id=?, title=?, description=?, content_hash=? WHERE id=?",
+                     (new_id, title, data.get("description", ""), content_hash, recipe_id))
+        for table in ('import_queue','recipe_categories','recipe_tags','project_sessions','project_feedback','annotations'):
+            conn.execute(f'UPDATE {table} SET recipe_id=? WHERE recipe_id=?', (new_id,recipe_id))
+        conn.execute("UPDATE import_queue SET status='done' WHERE recipe_id=?", (new_id,))
+        from app.drops_import.service import finalize as finalize_drops
+        finalize_drops(conn, recipe_id, new_id, current_user)
+        conn.execute("DELETE FROM recipe_categories WHERE recipe_id=?", (new_id,))
+        conn.execute("DELETE FROM recipe_tags WHERE recipe_id=?", (new_id,))
+        _save_cats_tags(conn, new_id, data.get("categories", ""), data.get("tags", ""))
+        _log_user_action(conn, current_user, 'recipe_added', recipe_id=new_id, recipe_title=title,
+                         metadata={'import_group':data.get('group_name','')})
+        conn.commit()
+        return {"status": "confirmed", "recipe_id": new_id}
+    except Exception:
+        conn.rollback()
+        if renamed and new_dir.exists() and not old_dir.exists():
+            new_dir.rename(old_dir)
+        raise
+    finally:
+        conn.close()
 
 
 def import_discard(recipe_id: str, current_user: dict = Depends(get_current_user)):
     conn = get_db()
+    conn.execute("DELETE FROM recipe_sources WHERE recipe_id=?", (recipe_id,))
+    conn.execute("UPDATE drops_import_jobs SET status='cancelled',stage='cancelled' WHERE recipe_id=?", (recipe_id,))
     conn.execute("DELETE FROM recipe_categories WHERE recipe_id=?", (recipe_id,))
     conn.execute("DELETE FROM recipe_tags       WHERE recipe_id=?", (recipe_id,))
     conn.execute("DELETE FROM recipes           WHERE id=?",        (recipe_id,))

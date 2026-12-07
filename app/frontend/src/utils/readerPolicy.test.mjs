@@ -35,3 +35,9 @@ test('formatting preserves size sequences, abbreviations and repeat markers', ()
   assert.equal(formatSelection(text,0,text.length,'heading'),'## '+text);
   assert.equal(formatSelection(text,0,5,'bold'),'**k2tog**, *k1, p1*; 84 (92) 100 cm; A_1');
 });
+
+test('DROPS reader images are local authenticated assets with restricted filenames', () => {
+  assert.equal(safeReaderUrl('/api/recipes/pattern/drops-assets/image-001.jpg', true), '/api/recipes/pattern/drops-assets/image-001.jpg');
+  assert.equal(safeReaderUrl('/api/recipes/pattern/drops-assets/image-002.gif', true), '/api/recipes/pattern/drops-assets/image-002.gif');
+  for (const url of ['https://images.garnstudio.com/photo.jpg', '/api/recipes/pattern/drops-assets/unsafe.svg', '/api/recipes/pattern/drops-assets/../../private']) assert.equal(safeReaderUrl(url, true), '');
+});

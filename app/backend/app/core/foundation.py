@@ -780,6 +780,8 @@ def get_db() -> sqlite3.Connection:
     conn.commit()
     from app.guided.schema import ensure as ensure_guided_schema
     ensure_guided_schema(conn)
+    from app.drops_import.schema import ensure as ensure_drops_schema
+    ensure_drops_schema(conn)
     return conn
 
 

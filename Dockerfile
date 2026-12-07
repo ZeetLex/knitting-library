@@ -35,7 +35,7 @@ COPY app/backend/requirements.txt app/backend/requirements.lock ./
 
 # Install runtime libraries explicitly so removing build dependencies preserves them.
 # Remove build tooling rather than altering its vulnerability metadata.
-RUN apk add --no-cache libjpeg-turbo zlib libffi \
+RUN apk add --no-cache libjpeg-turbo zlib libffi chromium font-noto \
     && pip install --no-cache-dir -r requirements.txt -c requirements.lock \
     && pip uninstall -y pip setuptools wheel \
     && apk del .build-deps

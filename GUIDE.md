@@ -232,6 +232,14 @@ The recipe viewer supports scrollable pages, zoom, fullscreen, mobile swipe gest
 
 Image recipes include tools for crop, rotate, reorder, cover selection, and persistent quality adjustments. Quality edits can tune brightness/exposure, contrast, gamma, saturation, warmth, and sharpness, with an original-image restore option.
 
+## Import from DROPS
+
+Open the recipe import wizard and select **DROPS**. Paste a single garnstudio.com pattern link; its language follows the link. The app fetches the pattern and print view, downloads their pictures and chart symbols, and renders a PDF locally. Progress is shown in the wizard and work queue. You can leave and reopen the import while it runs.
+
+Check the suggested title, description, categories and tags in the normal import review before saving. The saved recipe includes its source link, PDF, diagrams and a directly extracted text version. AI is not required, and importing does not add owned yarn stock. Identical DROPS IDs in the same language are detected before downloading again.
+
+If DROPS refuses automated access, is unavailable, or the PDF renderer cannot run, open the original source, save its print view as a PDF, and use the **Files** import tab. The app does not attempt to bypass human checks. Docker includes Chromium for offline PDF printing; direct installations also need `chromium` or `chromium-browser` on PATH. Network requests are paced and successful public resources are cached for up to 24 hours.
+
 ## Text Recognition And Review
 
 Recipe pages can have a shared editable text version generated from scanned recipe images. Open **Text version** to start recognition and follow page progress. When recognition finishes, review opens in the same tab. There is no separate Review tab.

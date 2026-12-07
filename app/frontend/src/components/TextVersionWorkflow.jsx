@@ -29,10 +29,10 @@ function AIDialog({ t, version, busy, error, onDelete, onClose }) {
   useEffect(() => { dialog.current.showModal(); }, []);
   const audit = version?.generation_audit;
   const rawProvider = audit?.provider || version?.provider;
-  const provider = rawProvider === 'openai_compatible' ? t('aiProviderOpenAICompatible') : ['manual', 'reviewed_ai_scan'].includes(rawProvider) ? '' : rawProvider;
+  const provider = rawProvider === 'drops' ? 'DROPS Design' : rawProvider === 'openai_compatible' ? t('aiProviderOpenAICompatible') : ['manual', 'reviewed_ai_scan'].includes(rawProvider) ? '' : rawProvider;
   return <dialog ref={dialog} className="ocr-dialog" aria-labelledby="ocr-ai-title" onCancel={e => { e.preventDefault(); if (!busy) onClose(); }}
     onClick={e => { if (e.target === e.currentTarget && !busy) onClose(); }}>
-    <div className="ocr-dialog-head"><h2 id="ocr-ai-title"><Sparkles size={22} />{t('ocrAIDetails')}</h2><button className="btn-secondary" aria-label={t('close')} disabled={busy} onClick={onClose}><X size={20} /></button></div>
+    <div className="ocr-dialog-head"><h2 id="ocr-ai-title">{version?.provider === 'drops' ? <FileText size={22} /> : <Sparkles size={22} />}{t(version?.provider === 'drops' ? 'textVersion' : 'ocrAIDetails')}</h2><button className="btn-secondary" aria-label={t('close')} disabled={busy} onClick={onClose}><X size={20} /></button></div>
     <p>{t('ocrDetailsHint')}</p>
     <dl className="ocr-details">
       {(audit?.model || version.model) && <><dt>{t('ocrModel')}</dt><dd>{audit?.model || version.model}</dd></>}
@@ -140,7 +140,7 @@ export default function TextVersionWorkflow({ t, recipeId, language, aiEnabled, 
       {failures > 0 && <div role="status" className="ocr-notice"><p>{t('ocrConnectionError')}</p><button className="btn-secondary" onClick={() => setRefresh(n => n + 1)}>{t('ocrRetry')}</button></div>}
       {hasText ? <>
         {justFinished && <p role="status" className="ocr-notice"><Check size={18} />{t('textVersionReadyHint')}</p>}
-        <div className="ocr-reader-head"><h2>{t('textVersion')}</h2><div className="ocr-actions"><button className="btn-secondary" onClick={() => { setShowAI(true); setError(''); }}><Sparkles size={16} />AI</button>{!editing && <button className="btn-secondary" onClick={() => setEditing(true)}><Pencil size={16} />{t('edit')}</button>}</div></div>
+        <div className="ocr-reader-head"><h2>{t('textVersion')}</h2><div className="ocr-actions"><button className="btn-secondary" onClick={() => { setShowAI(true); setError(''); }}>{textVersion.provider === 'drops' ? <FileText size={16} /> : <Sparkles size={16} />}{textVersion.provider === 'drops' ? 'DROPS' : 'AI'}</button>{!editing && <button className="btn-secondary" onClick={() => setEditing(true)}><Pencil size={16} />{t('edit')}</button>}</div></div>
         {editing ? <><RecipeTextEditor initialPreview={false} className="text-version-editor" value={draft} onChange={setDraft} navigationKey={recipeId} dirty={draft !== textVersion.content_markdown} /><div className="ocr-actions"><button className="btn-secondary" disabled={busy} onClick={() => { setDraft(textVersion.content_markdown); setEditing(false); }}>{t('cancel')}</button><button className="btn-primary" disabled={busy} onClick={save}><Save size={16} />{busy ? t('saving') : t('saveChanges')}</button></div></>
           : <RecipeReader content={textVersion.content_markdown} formatVersion={textVersion.format_version} legacyView={renderLegacy?.()} outdated={textVersion.is_outdated} documentControls={<><p>{t('textVersionReadyHint')}</p>{textVersion.is_outdated && <p className="text-version-warning">{t('textVersionOutdated')}</p>}<div className="recipe-reader-document-actions"><button className="btn-secondary" onClick={() => setEditing(true)}><Pencil size={16} />{t('edit')}</button></div></>} />}
       </> : active ? <section className="gp-card ocr-progress" aria-labelledby="ocr-progress-title">

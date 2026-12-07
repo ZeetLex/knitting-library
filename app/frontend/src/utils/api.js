@@ -920,7 +920,10 @@ export async function confirmImportItem(recipeId, { title, categories, tags, des
     headers: { ...authHeaders(), 'Content-Type': 'application/json' },
     body: JSON.stringify({ title, categories, tags, description }),
   });
-  if (!res.ok) throw new Error('Failed to confirm import item');
+  if (!res.ok) {
+    const data = await res.json().catch(() => ({}));
+    throw new Error(typeof data.detail === 'string' ? data.detail : 'Failed to confirm import item');
+  }
   return res.json();
 }
 
@@ -1241,3 +1244,17 @@ export async function deleteTextVersion(recipeId) {
   if (!res.ok) throw new Error(data.detail || 'Could not delete text version');
   return data;
 }
+
+async function dropsImportRequest(path, method = 'GET', body) {
+  const res = await fetch(`${API_BASE}/import/drops${path}`, { method,
+    headers: { ...authHeaders(), ...(body ? { 'Content-Type': 'application/json' } : {}) },
+    ...(body ? { body: JSON.stringify(body) } : {}),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) { const error = new Error(data.detail?.code || 'request_failed'); error.code = data.detail?.code || 'request_failed'; error.existingTitle = data.detail?.title; throw error; }
+  return data;
+}
+export const createDropsImport = url => dropsImportRequest('', 'POST', { url });
+export const latestDropsImport = () => dropsImportRequest('/latest');
+export const fetchDropsImport = id => dropsImportRequest(`/${id}`);
+export const cancelDropsImport = id => dropsImportRequest(`/${id}/cancel`, 'POST');

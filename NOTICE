@@ -14,3 +14,12 @@ also due to the fork's contributors for their guided-knitting development.
 
 This integration replaces the fork's AI transport, settings and job lifecycle
 with beta's local/hosted endpoint and subscription approval handling.
+
+DROPS importer attribution
+
+The DROPS HTML metadata parser and text-line extraction include adaptations
+from importer/app/drops/parser.py and text.py in the same MIT-licensed fork
+and commit credited above. Its contributors also informed the integrated
+link validation, paced fetching, offline PDF rendering and manual fallback.
+The import queue, authentication, jobs and publication flow use this app's
+existing services.

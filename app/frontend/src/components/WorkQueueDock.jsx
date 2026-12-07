@@ -81,8 +81,9 @@ export default function WorkQueueDock({
   };
   const jobs = queue?.ai_jobs || [];
   const guidedJobs = queue?.guided_jobs || [];
+  const dropsJobs = queue?.drops_jobs || [];
   const imports = queue?.imports || { count: 0, items: [] };
-  const hasWork = jobs.length > 0 || guidedJobs.length > 0 || imports.count > 0;
+  const hasWork = jobs.length > 0 || guidedJobs.length > 0 || dropsJobs.length > 0 || imports.count > 0;
 
   if (!hasWork) return null;
 
@@ -90,7 +91,7 @@ export default function WorkQueueDock({
     <section className={`work-queue work-queue--${variant}`} aria-label={t('workQueueTitle') || 'Work queue'}>
       <div className="work-queue-head">
         <span>{t('workQueueTitle') || 'Work queue'}</span>
-        <strong>{jobs.length + guidedJobs.length + (imports.count ? 1 : 0)}</strong>
+        <strong>{jobs.length + guidedJobs.length + dropsJobs.length + (imports.count ? 1 : 0)}</strong>
       </div>
       {approvalError && <p className="status-error" role="alert">{approvalError}</p>}
 
@@ -107,6 +108,9 @@ export default function WorkQueueDock({
       )}
 
       <GuidedQueue jobs={guidedJobs} onOpenRecipe={onOpenRecipe} />
+      {dropsJobs.map(job => <button key={job.id} className="wq-card wq-card--import" type="button" onClick={onOpenImport}>
+        <span className="wq-icon"><FileText size={16} /></span><span className="wq-main"><span className="wq-title">DROPS · {job.pattern_id}</span><span className="wq-meta">{t(job.status === 'failed' ? 'dropsFailed' : 'dropsStage_' + job.stage)}</span></span><PlayCircle size={16} className="wq-open" />
+      </button>)}
       {jobs.map(job => {
         const complete = ['finished', 'failed', 'cancelled', 'ready_to_review'].includes(job.status);
         const waiting = ['awaiting_approval', 'blocked_auth', 'blocked_usage', 'interrupted'].includes(job.status);

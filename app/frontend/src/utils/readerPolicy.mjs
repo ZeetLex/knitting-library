@@ -2,7 +2,7 @@ export function safeReaderUrl(value, image = false, origin = 'http://localhost')
   if (!value || /[\u0000-\u0020\u007f]/.test(value)) return '';
   try {
     const url = new URL(value, origin);
-    if (image) return url.origin === origin && /^\/api\/recipes\/[^/]+\/review-assets\//.test(url.pathname)
+    if (image) return url.origin === origin && /^\/api\/recipes\/[^/]+\/(?:review-assets\/|drops-assets\/image-\d{3}\.(?:jpg|png|gif|webp)$)/.test(url.pathname)
       ? url.pathname + url.search + url.hash : '';
     if (value.startsWith('#')) return value;
     return ['http:', 'https:', 'mailto:'].includes(url.protocol) ? value : '';

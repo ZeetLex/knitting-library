@@ -118,6 +118,7 @@ function useSections(t) {
         { key: 'helpS8Intro' },
         { labelKey: 'helpLabelHowToImport', key: 'helpS8How' },
         { labelKey: 'helpLabelWizard',      key: 'helpS8Wizard' },
+          { labelKey: 'dropsImportTitle', key: 'helpDropsImport' },
       ],
     },
     {

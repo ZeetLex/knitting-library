@@ -1064,7 +1064,9 @@ def get_work_queue(current_user: dict = Depends(get_current_user)):
         ai_jobs.append(job)
     conn.close()
     from app.guided.jobs import work_queue as guided_work_queue
+    from app.drops_import.service import work_queue as drops_work_queue
     return {
+        "drops_jobs": drops_work_queue(current_user),
         "guided_jobs": guided_work_queue(current_user),
         "ai_jobs": ai_jobs,
         "imports": {

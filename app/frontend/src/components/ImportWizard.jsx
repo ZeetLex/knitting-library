@@ -16,6 +16,8 @@ import {
 import CropModal from './CropModal';
 import TaxonomyField from './TaxonomyManager';
 import './ImportWizard.css';
+import DropsImportPanel from './DropsImportPanel';
+import { latestDropsImport } from '../utils/api';
 
 // ── Error boundary ────────────────────────────────────────────────────────────
 // MUST come after imports. Catches any JS crash inside the wizard and shows
@@ -294,6 +296,8 @@ function ImportHelpModal({ onClose }) {
 
 // ── Phase 1: Choose files ─────────────────────────────────────────────────────
 function UploadPhase({ onGroupsReady, onClose, t }) {
+  const [source, setSource] = useState('files');
+  useEffect(() => { let alive = true; latestDropsImport().then(result => { if (alive && result.job) setSource('drops'); }).catch(() => {}); return () => { alive = false; }; }, []);
   const folderInputRef = useRef(null);
   const fileInputRef   = useRef(null);
   const [dragOver, setDragOver]   = useState(false);
@@ -354,7 +358,10 @@ function UploadPhase({ onGroupsReady, onClose, t }) {
   };
 
   return (
-    <div className="iw-upload-phase">
+    <><div className="iw-source-tabs" role="tablist" aria-label={t('dropsSourceLabel')}>
+      <button role="tab" aria-selected={source === 'files'} onClick={() => setSource('files')}>{t('dropsFilesTab')}</button>
+      <button role="tab" aria-selected={source === 'drops'} onClick={() => setSource('drops')}>DROPS</button>
+    </div>{source === 'drops' ? <DropsImportPanel t={t} onReady={onGroupsReady} onFiles={() => setSource('files')} /> : <div className="iw-upload-phase">
       {!groups && (
         <>
           <div
@@ -432,7 +439,7 @@ function UploadPhase({ onGroupsReady, onClose, t }) {
           <p className="iw-upload-hint">{t('importUploadingHint')}</p>
         </div>
       )}
-    </div>
+    </div>}</>
   );
 }
 
@@ -447,6 +454,7 @@ function WizardPhase({ initialItems, onClose, onRecipeAdded, t }) {
   const [saving, setSaving]         = useState(false);
   const [skipConfirm, setSkipConfirm] = useState(false);
   const [dupWarning, setDupWarning] = useState(null);
+  const [saveError, setSaveError] = useState('');
 
   // Preview pages for the current item
   const [pages, setPages]           = useState([]);
@@ -467,7 +475,7 @@ function WizardPhase({ initialItems, onClose, onRecipeAdded, t }) {
     const item = items[cursor];
     if (!item) return;
     setTitle(item.recipe?.title || item.group_name || '');
-    setCategories([]); setTags([]); setDescription(''); setSkipConfirm(false);
+    setCategories(item.recipe?.categories || []); setTags(item.recipe?.tags || []); setDescription(item.recipe?.description || ''); setSkipConfirm(false);
     setImgIndex(0); setImgVersions({}); setCropOpen(false); setDeleteImgConfirm(false); setReorderMode(false);
 
     setPages([]); setPagesLoading(true);
@@ -575,7 +583,7 @@ function WizardPhase({ initialItems, onClose, onRecipeAdded, t }) {
   }, [items.length]);
 
   const doSave = async () => {
-    setSaving(true); setDupWarning(null);
+    setSaving(true); setDupWarning(null); setSaveError('');
     try {
       await confirmImportItem(items[cursor].recipe_id, {
         title: title.trim(), categories: categories.join(','),
@@ -583,7 +591,7 @@ function WizardPhase({ initialItems, onClose, onRecipeAdded, t }) {
       });
       onRecipeAdded && onRecipeAdded();
       advance();
-    } catch (e) { setSaving(false); }
+    } catch (e) { setSaving(false); setSaveError(e.message || t('dropsError_import_failed')); }
   };
 
   const handleSave = async () => {
@@ -825,6 +833,7 @@ function WizardPhase({ initialItems, onClose, onRecipeAdded, t }) {
 
       {!skipConfirm && (
         <>
+          {saveError && <p className="drops-import-error" role="alert">{saveError}</p>}
           {dupWarning && (
             <div className="iw-dup-warning">
               <AlertTriangle size={16} className="dup-icon" />
