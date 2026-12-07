@@ -92,6 +92,67 @@ class ProjectTests(unittest.TestCase):
         foundation.init_db()
         self.assertEqual(projects.get_project(p["id"], self.user)["yarns"], [])
 
+    def test_progress_short_note_and_finish_paths(self):
+        p = self.create(progress_percent=55, short_note="Sleeves", notes="Full notes")
+        self.assertEqual(p["progress_percent"], 55)
+        for value in (-1, 101, 2.5, True, "50"):
+            with self.assertRaises(HTTPException):
+                projects.update_project(p["id"], {"progress_percent": value}, self.user)
+        with self.assertRaises(HTTPException):
+            projects.update_project(p["id"], {"short_note": "a" * 501}, self.user)
+        done = projects.complete_project(p["id"], self.user)
+        self.assertEqual(done["progress_percent"], 100)
+        reopened = projects.resume_project(p["id"], self.user)
+        self.assertEqual(reopened["progress_percent"], 100)
+        self.assertEqual(reopened["short_note"], "Sleeves")
+        self.assertEqual(reopened["notes"], "Full notes")
+        linked = self.create(recipe_id="hat", progress_percent=12)
+        repository.finish_project("hat", {"session_id": linked["id"]}, self.user)
+        self.assertEqual(projects.get_project(linked["id"], self.user)["progress_percent"], 100)
+
+    def test_copy_resets_work_and_keeps_setup(self):
+        p = self.create(recipe_id="socks", progress_percent=65, notes="Private work", short_note="Summary",
+                        size="M", tags=["gift"], yarns=[{"name": "Wool"}])
+        projects.archive_project(p["id"], self.user)
+        copy = projects.copy_project(p["id"], {"name": "New socks"}, self.user)
+        self.assertNotEqual(copy["id"], p["id"])
+        for key in ("recipe_id", "size", "tags", "yarns"):
+            self.assertEqual(copy[key], p[key])
+        self.assertEqual(copy["progress_percent"], 0)
+        self.assertEqual(copy["notes"], "")
+        self.assertEqual(copy["short_note"], "")
+        self.assertIsNone(copy["finished_at"])
+        self.assertIsNone(copy["archived_at"])
+        self.assertFalse(projects.get_project_knitting_tools(copy["id"], self.user)["exists"])
+
+    def test_archive_preserves_state_and_excludes_recipe_active_status(self):
+        p = self.create(recipe_id="socks", progress_percent=35, short_note="Keep")
+        archived = projects.archive_project(p["id"], self.user)
+        self.assertTrue(archived["archived_at"])
+        self.assertEqual(archived["started_at"], p["started_at"])
+        self.assertEqual(archived["progress_percent"], 35)
+        self.assertIsNone(repository.get_recipe("socks", self.user)["active_session_id"])
+        active = repository.list_recipes(status="active", current_user=self.user)["recipes"]
+        finished = repository.list_recipes(status="finished", current_user=self.user)["recipes"]
+        self.assertNotIn("socks", [r["id"] for r in active])
+        self.assertNotIn("socks", [r["id"] for r in finished])
+        projects.restore_project(p["id"], self.user)
+        self.assertEqual(repository.get_recipe("socks", self.user)["active_session_id"], p["id"])
+        with closing(foundation.get_db()) as conn:
+            migrate_projects(conn)
+            migrate_projects(conn)
+        self.assertEqual(projects.get_project(p["id"], self.user)["short_note"], "Keep")
+
+    def test_archive_progress_permissions(self):
+        p = self.create()
+        other = {"id": "reader", "username": "Reader", "is_admin": False}
+        for action in (lambda: projects.archive_project(p["id"], other),
+                       lambda: projects.restore_project(p["id"], other),
+                       lambda: projects.update_project(p["id"], {"progress_percent": 80}, other)):
+            with self.assertRaises(HTTPException) as error:
+                action()
+            self.assertEqual(error.exception.status_code, 403)
+
 
 class ProjectToolsTests(unittest.TestCase):
     def setUp(self):
@@ -181,12 +242,17 @@ class LegacyMigrationTests(unittest.TestCase):
             INSERT INTO yarns VALUES ('y','Wool');
             INSERT INTO project_sessions VALUES ('p','r','u','User','2026-01-01',NULL,'y',NULL);
             INSERT INTO project_feedback VALUES ('f','r','p');
+            INSERT INTO project_sessions VALUES ('done','r','u','User','2026-01-01','2026-02-01',NULL,NULL);
         """)
         migrate_projects(conn)
         migrate_projects(conn)
         self.assertEqual(conn.execute("SELECT name FROM project_sessions WHERE id='p'").fetchone()[0], "Socks")
         self.assertEqual(conn.execute("SELECT name FROM project_yarns WHERE project_id='p'").fetchone()[0], "Wool")
         self.assertEqual(conn.execute("SELECT session_id FROM project_feedback").fetchone()[0], "p")
+        self.assertEqual(conn.execute("SELECT progress_percent FROM project_sessions WHERE id='p'").fetchone()[0], 0)
+        self.assertEqual(conn.execute("SELECT progress_percent FROM project_sessions WHERE id='done'").fetchone()[0], 100)
+        self.assertEqual(conn.execute("SELECT short_note FROM project_sessions WHERE id='p'").fetchone()[0], "")
+        self.assertIsNone(conn.execute("SELECT archived_at FROM project_sessions WHERE id='p'").fetchone()[0])
         self.assertEqual(conn.execute("PRAGMA foreign_keys").fetchone()[0], 1)
         self.assertEqual(conn.execute("PRAGMA foreign_key_check").fetchall(), [])
 

@@ -32,6 +32,13 @@ def migrate_projects(conn):
         for name in ("name", "size", "designer", "needle_sizes", "notes"):
             if name not in columns:
                 conn.execute(f"ALTER TABLE project_sessions ADD COLUMN {name} TEXT NOT NULL DEFAULT ''")
+        if "progress_percent" not in columns:
+            conn.execute("ALTER TABLE project_sessions ADD COLUMN progress_percent INTEGER NOT NULL DEFAULT 0")
+            conn.execute("UPDATE project_sessions SET progress_percent=100 WHERE finished_at IS NOT NULL")
+        if "short_note" not in columns:
+            conn.execute("ALTER TABLE project_sessions ADD COLUMN short_note TEXT NOT NULL DEFAULT ''")
+        if "archived_at" not in columns:
+            conn.execute("ALTER TABLE project_sessions ADD COLUMN archived_at TEXT")
         conn.execute("UPDATE project_sessions SET name=COALESCE((SELECT title FROM recipes WHERE recipes.id=recipe_id), 'Project') WHERE name=''")
         conn.execute("""CREATE TABLE IF NOT EXISTS project_yarns (
             project_id TEXT NOT NULL REFERENCES project_sessions(id) ON DELETE CASCADE,

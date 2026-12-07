@@ -37,8 +37,8 @@ def project_record(conn, project_id, user, editable=False):
 
 def project_write(conn, project_id, data, user):
     old = project_record(conn, project_id, user, editable=True)
-    values = {key: data.get(key, old[key]) for key in ("name", "size", "designer", "needle_sizes", "notes", "recipe_id", "started_at", "finished_at")}
-    for key in ("name", "size", "designer", "needle_sizes", "notes"):
+    values = {key: data.get(key, old[key]) for key in ("name", "size", "designer", "needle_sizes", "notes", "recipe_id", "started_at", "finished_at", "progress_percent", "short_note", "archived_at")}
+    for key in ("name", "size", "designer", "needle_sizes", "notes", "short_note"):
         if not isinstance(values[key], str) or len(values[key]) > (20000 if key == "notes" else 500):
             raise HTTPException(400, f"Invalid {key}")
         values[key] = values[key].strip()
@@ -48,6 +48,12 @@ def project_write(conn, project_id, data, user):
     values["finished_at"] = project_time(values["finished_at"], "finish date") if values["finished_at"] else None
     if values["finished_at"] and values["finished_at"] < values["started_at"]:
         raise HTTPException(400, "Finish date must be after start date")
+    progress = values["progress_percent"]
+    if type(progress) is not int or not 0 <= progress <= 100:
+        raise HTTPException(400, "Progress must be an integer from 0 to 100")
+    if values["finished_at"] and values["finished_at"] != old["finished_at"]:
+        values["progress_percent"] = 100
+    values["archived_at"] = project_time(values["archived_at"], "archive date") if values["archived_at"] else None
     values["recipe_id"] = values["recipe_id"] or None
     if values["recipe_id"] is not None and not isinstance(values["recipe_id"], str):
         raise HTTPException(400, "Invalid recipe ID")
@@ -199,3 +205,25 @@ def remove_project(project_id: str, current_user: dict = Depends(get_current_use
         conn.execute("UPDATE inventory_log SET session_id=NULL WHERE session_id=?", (project_id,))
         conn.execute("DELETE FROM project_sessions WHERE id=?", (project_id,))
         return {"ok": True}
+
+
+@router.post("/{project_id}/copy")
+def copy_project(project_id: str, data: dict = Body(default={}), current_user: dict = Depends(get_current_user)):
+    with closing(get_db()) as conn:
+        source = project_record(conn, project_id, current_user)
+    fields = {key: source[key] for key in ("recipe_id", "size", "designer", "needle_sizes", "yarns", "tags")}
+    name = data.get("name", f"Copy of {source['name']}")
+    if not isinstance(name, str):
+        raise HTTPException(400, "Invalid name")
+    fields["name"] = name[:500]
+    return create_project(fields, current_user)
+
+
+@router.post("/{project_id}/archive")
+def archive_project(project_id: str, current_user: dict = Depends(get_current_user)):
+    return update_project(project_id, {"archived_at": datetime.utcnow().isoformat()}, current_user)
+
+
+@router.post("/{project_id}/restore")
+def restore_project(project_id: str, current_user: dict = Depends(get_current_user)):
+    return update_project(project_id, {"archived_at": None}, current_user)
