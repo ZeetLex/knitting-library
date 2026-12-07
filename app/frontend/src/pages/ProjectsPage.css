@@ -303,3 +303,39 @@
 .project-surface h2 > button { margin-left: auto; padding: 8px; flex-shrink: 0; min-width: 44px; background: transparent; }
 .project-progress-editor { flex-wrap: wrap; }
 .project-progress-editor input[type="range"] { flex-basis: 40%; }
+
+/* Tags stay two rows tall; additional tags scroll sideways instead of stretching the summary. */
+.project-tag-editor { display: block; min-width: 0; }
+.project-tag-scroll {
+  display: grid;
+  grid-template-rows: repeat(2, 44px);
+  grid-auto-flow: column;
+  grid-auto-columns: max-content;
+  justify-content: start;
+  align-items: stretch;
+  gap: 5px;
+  max-width: 100%;
+  min-width: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding: 3px;
+  scrollbar-width: thin;
+  overscroll-behavior-x: contain;
+}
+.project-tag-scroll .project-tag-chip { min-width: 0; max-width: 220px; white-space: nowrap; }
+.project-tag-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.project-tag-chip button { flex-shrink: 0; }
+.project-tag-scroll .project-tag-add { width: 44px; }
+.project-tag-editor form { margin-top: 8px; }
+.project-tag-editor form input { width: 100%; box-sizing: border-box; }
+.project-surface .project-enter-recipe {
+  width: 100%;
+  min-height: 52px;
+  margin-top: 16px;
+  padding: 12px 18px;
+  background: var(--text-primary);
+  color: var(--card-bg);
+  border-color: var(--text-primary);
+  font-size: 16px;
+}
+.project-enter-arrow { margin-left: auto; transform: rotate(180deg); }

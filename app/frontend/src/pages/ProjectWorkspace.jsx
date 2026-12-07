@@ -114,10 +114,13 @@ export default function ProjectWorkspace({ project, elapsed, onBack, onEdit, onO
         <div><User size={20} /><dt>{t('projectDesigner')}</dt><dd>{project.designer || '—'}</dd></div>
         <div><Wrench size={20} /><dt>{t('projectNeedles')}</dt><dd>{project.needle_sizes || '—'}</dd></div>
         <div><Tag size={20} /><dt>{t('tags')}</dt><dd className="project-tag-editor">
-          {project.tags.map(tag => <span className="project-tag-chip" key={tag}>{tag}{project.can_edit && <button disabled={busy} aria-label={t('projectRemoveTag') + ': ' + tag} onClick={() => tagSave(project.tags.filter(v => v !== tag))}>×</button>}</span>)}
-          {project.can_edit && (tagInput === null ? <button className="project-tag-add" aria-label={t('projectAddTag')} onClick={() => setTagInput('')}><Plus size={17} /></button> : <form onSubmit={e => { e.preventDefault(); const value = tagInput.trim(); if (value) { tagSave([...new Set([...project.tags, value])]); setTagInput(null); } }}>
+          <div className="project-tag-scroll" role="region" aria-label={t('tags')} tabIndex={0}>
+            {project.tags.map(tag => <span className="project-tag-chip" key={tag}><span className="project-tag-text" title={tag}>{tag}</span>{project.can_edit && <button disabled={busy} aria-label={t('projectRemoveTag') + ': ' + tag} onClick={() => tagSave(project.tags.filter(v => v !== tag))}>×</button>}</span>)}
+            {project.can_edit && <button className="project-tag-add" aria-label={t('projectAddTag')} onClick={() => setTagInput('')}><Plus size={17} /></button>}
+          </div>
+          {project.can_edit && tagInput !== null && <form onSubmit={e => { e.preventDefault(); const value = tagInput.trim(); if (value) { tagSave([...new Set([...project.tags, value])]); setTagInput(null); } }}>
             <input autoFocus aria-label={t('projectAddTag')} maxLength={100} value={tagInput} onChange={e => setTagInput(e.target.value)} /><button disabled={busy || !tagInput.trim()}>{t('save')}</button><button type="button" onClick={() => setTagInput(null)}>{t('cancel')}</button>
-          </form>)}
+          </form>}
         </dd></div>
       </dl>
     </section>
@@ -131,9 +134,9 @@ export default function ProjectWorkspace({ project, elapsed, onBack, onEdit, onO
     <div id="project-panel-details" role="tabpanel" aria-labelledby="project-tab-details" hidden={tab !== 'details'} className="project-details-panels">
       <section className="project-surface project-recipe-panel">
         <h2><BookOpen size={25} />{t('projectRecipeHeading')}</h2>
-        {project.recipe ? <button className="project-recipe-preview" disabled={busy} onClick={() => safeLeave(() => onOpenRecipe(project))}>
+        {project.recipe ? <><button className="project-recipe-preview" disabled={busy} onClick={() => safeLeave(() => onOpenRecipe(project))}>
           <Cover recipe={project.recipe} /><span><strong>{project.recipe.title}</strong><small>{project.recipe.file_type === 'pdf' ? 'PDF' : t('projectImageFormat')}</small></span><ArrowLeft className="project-recipe-arrow" size={20} />
-        </button> : <div className="project-recipe-empty"><p>{t('projectNoRecipe')}</p>{project.can_edit && <button onClick={() => setRecipePicker(true)}><Plus size={18} />{t('projectAttachRecipe')}</button>}</div>}
+        </button><button className="project-enter-recipe" disabled={busy} onClick={() => safeLeave(() => onOpenRecipe(project))}><BookOpen size={20} />{t('projectOpenRecipe')}<ArrowLeft className="project-enter-arrow" size={20} /></button></> : <div className="project-recipe-empty"><p>{t('projectNoRecipe')}</p>{project.can_edit && <button onClick={() => setRecipePicker(true)}><Plus size={18} />{t('projectAttachRecipe')}</button>}</div>}
       </section>
       <section className="project-surface project-progress-panel">
         <h2><BarChart3 size={25} />{t('projectProgress')}{project.can_edit && !progressEditing && <button aria-label={t('edit') + ': ' + t('projectProgress')} onClick={() => setProgressEditing(true)}><Pencil size={16} /></button>}</h2>
