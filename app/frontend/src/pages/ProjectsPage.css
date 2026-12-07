@@ -78,11 +78,13 @@
 .project-details-link, .projects-page .project-details-link { min-height: 44px; display: flex; align-items: center; background: var(--card-bg); color: var(--text-primary); }
 
 /* Share the reader's viewport budget and chrome rather than extending it. */
-.viewer > .recipe-project-bar { flex-shrink: 0; }
+.viewer-header > .recipe-project-bar { flex-shrink: 0; }
+@media (max-width: 899px) {
 [data-recipe-surface] .recipe-project-bar {
   --card-bg: var(--recipe-chrome-bg); --input-bg: var(--recipe-chrome-bg);
   --text-primary: var(--recipe-chrome-text); --text-secondary: var(--recipe-chrome-muted);
   --border: var(--recipe-chrome-border);
+}
 }
 
 .project-workspace { max-width: 1300px; margin: 0 auto; }
@@ -146,4 +148,54 @@
     .project-card-stats dd { font-size: 10px; }
   .project-card-stats dd svg { width: 11px; height: 11px; }
   .project-card .project-status-label { font-size: 9px; }
+}
+
+/* The desktop reader keeps project controls on its existing navigation row. */
+.viewer-header { display: contents; }
+@media (min-width: 900px) {
+  .viewer-header {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 12px 24px;
+    border-bottom: 1px solid var(--border);
+    background: var(--card-bg);
+    color: var(--text-primary);
+    flex-shrink: 0;
+    min-width: 0;
+  }
+  .viewer-header .viewer-topbar { display: contents; }
+  .viewer-header .viewer-back { order: 0; }
+  .viewer-header .viewer-topbar-right { order: 2; margin-left: auto; }
+  .viewer-header:has(.recipe-project-bar) .recipe-started-badge { display: none; }
+  .viewer-header .recipe-project-bar {
+    order: 1;
+    flex: 1;
+    min-width: 0;
+    max-width: 660px;
+    align-items: center;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: inherit;
+  }
+  .viewer-header .recipe-project-bar .recipe-project-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .viewer-header .recipe-project-bar select { font-size: 13px; }
+  .viewer-header .recipe-project-bar button { flex-shrink: 0; font-size: 13px; }
+}
+
+@media (min-width: 900px) and (max-width: 1199px) {
+  .viewer-header { gap: 8px; padding-inline: 12px; }
+  .viewer-header .recipe-project-bar { gap: 6px; }
+  .viewer-header .recipe-project-new-label { display: none; }
+  .viewer-header .recipe-project-bar button { padding-inline: 10px; }
 }

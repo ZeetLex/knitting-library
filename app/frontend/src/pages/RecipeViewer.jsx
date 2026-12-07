@@ -882,53 +882,56 @@ export default function RecipeViewer({ recipeId, selectedProjectId, projectBar, 
 
   return (
     <div className={`viewer ${viewMode === 'review' ? 'viewer--review-mode' : ''} ${viewMode === 'review' && reviewSession?.exists ? 'viewer--review-active' : ''} ${mobileImageEditing ? 'viewer--mobile-editing' : ''} ${mobileImagesVisible ? 'viewer--mobile-images-visible' : ''} ${mobilePanel ? 'viewer--mobile-panel-open' : ''} ${toolOpen ? 'viewer--tool-open' : ''} ${desktopInfoOpen ? '' : 'viewer--info-collapsed'}`}>
-      {projectBar}
-      <div className="viewer-topbar">
-        <button className="viewer-back" onClick={onBack}>
-          <ArrowLeft size={20} /><span>{backLabel || t('backToLibrary')}</span>
-        </button>
-        <div className="viewer-topbar-right">
-          {isRecipeStarted && (
-            <div className="recipe-started-badge" title={`${t('recipeStarted')}: ${startedAtLabel || t('projectActive')}`}>
-              <CheckCircle2 size={15} />
-              <span className="recipe-started-badge-main">{t('recipeStarted')}</span>
-              {startedAtLabel && <span className="recipe-started-badge-date">{startedAtLabel}</span>}
+      <div className="viewer-header">
+        {projectBar}
+        <div className="viewer-topbar">
+          <button className="viewer-back" onClick={onBack}>
+            <ArrowLeft size={20} /><span>{backLabel || t('backToLibrary')}</span>
+          </button>
+          <div className="viewer-topbar-right">
+            {isRecipeStarted && (
+              <div className="recipe-started-badge" title={`${t('recipeStarted')}: ${startedAtLabel || t('projectActive')}`}>
+                <CheckCircle2 size={15} />
+                <span className="recipe-started-badge-main">{t('recipeStarted')}</span>
+                {startedAtLabel && <span className="recipe-started-badge-date">{startedAtLabel}</span>}
+              </div>
+            )}
+            <div className="viewer-actions">
+              <button
+                className="viewer-action-btn viewer-info-toggle"
+                onClick={() => setDesktopInfoOpen(open => !open)}
+                title={desktopInfoOpen ? t('hideInfo') : t('showInfo')}
+                aria-label={desktopInfoOpen ? t('hideInfo') : t('showInfo')}
+                aria-pressed={!desktopInfoOpen}
+              >
+                {desktopInfoOpen ? <ChevronRight size={18} /> : <ChevronLeft size={18} />}
+              </button>
+              <button
+                className="viewer-action-btn"
+                onClick={() => setToolOpen(true)}
+                title={t('toolbarTitle')}
+                aria-label={t('toolbarTitle')}
+              >
+                <Wrench size={18} />
+              </button>
+              <a
+                className="viewer-action-btn"
+                href={downloadUrl(recipeId)}
+                download
+                title={recipe?.has_pdf || recipe?.file_type === 'pdf' ? t('downloadPdf') : t('downloadImages')}
+              >
+                <Download size={18} />
+              </a>
+              <button className="viewer-action-btn" onClick={() => setEditing(true)} title={t('editRecipe')}>
+                <Pencil size={18} />
+              </button>
+              <button className="viewer-action-btn danger" onClick={() => setDeleteConfirm(true)} title={t('deleteRecipe')}>
+                <Trash2 size={18} />
+              </button>
             </div>
-          )}
-          <div className="viewer-actions">
-            <button
-              className="viewer-action-btn viewer-info-toggle"
-              onClick={() => setDesktopInfoOpen(open => !open)}
-              title={desktopInfoOpen ? t('hideInfo') : t('showInfo')}
-              aria-label={desktopInfoOpen ? t('hideInfo') : t('showInfo')}
-              aria-pressed={!desktopInfoOpen}
-            >
-              {desktopInfoOpen ? <ChevronRight size={18} /> : <ChevronLeft size={18} />}
-            </button>
-            <button
-              className="viewer-action-btn"
-              onClick={() => setToolOpen(true)}
-              title={t('toolbarTitle')}
-              aria-label={t('toolbarTitle')}
-            >
-              <Wrench size={18} />
-            </button>
-            <a
-              className="viewer-action-btn"
-              href={downloadUrl(recipeId)}
-              download
-              title={recipe?.has_pdf || recipe?.file_type === 'pdf' ? t('downloadPdf') : t('downloadImages')}
-            >
-              <Download size={18} />
-            </a>
-            <button className="viewer-action-btn" onClick={() => setEditing(true)} title={t('editRecipe')}>
-              <Pencil size={18} />
-            </button>
-            <button className="viewer-action-btn danger" onClick={() => setDeleteConfirm(true)} title={t('deleteRecipe')}>
-              <Trash2 size={18} />
-            </button>
           </div>
         </div>
+
       </div>
 
       {showTextView && <div className="viewer-mode-tabs" role="tablist" aria-label={t('recipeViewTabs')}>
