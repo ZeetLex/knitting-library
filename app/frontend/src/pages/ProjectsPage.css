@@ -21,22 +21,27 @@
 .projects-grid--large .project-cover { height: 340px; }
 .projects-page .collection-view-btn { width: 44px; height: 44px; }
 .projects-page .collection-toolbar-rail { flex-wrap: wrap; overflow-x: visible; }
-.project-card { background: var(--card-bg); border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; box-shadow: var(--shadow-sm); min-width: 0; display: flex; flex-direction: column; }
+.project-card { background: var(--card-bg); border: 1px solid var(--border); border-radius: 14px; overflow: hidden; box-shadow: var(--shadow-sm); min-width: 0; display: flex; flex-direction: column; }
 .project-card-open, .projects-page .project-card-open { padding: 0; border: 0; background: transparent; color: inherit; display: flex; flex-direction: column; justify-content: flex-start; align-items: stretch; text-align: left; width: 100%; flex: 1; border-radius: 0; }
 .project-card:hover { box-shadow: var(--shadow-md); }
-.project-cover { flex-shrink: 0; height: 190px; background: var(--bg-secondary); color: var(--accent); position: relative; display: flex; align-items: center; justify-content: center; overflow: hidden; }
-.project-cover img { width: 100%; height: 100%; object-fit: cover; }
-.project-owner { position: absolute; top: 12px; left: 12px; right: 12px; width: fit-content; max-width: calc(100% - 24px); overflow-wrap: anywhere; background: var(--card-bg); color: var(--text-primary); padding: 5px 10px; border-radius: 20px; font-size: 12px; box-shadow: var(--shadow-sm); }
-.project-card-copy { padding: 18px; overflow-wrap: anywhere; }
-.project-card h2 { font-family: 'Playfair Display', serif; font-size: 23px; margin: 8px 0; }
-.project-card p { font-size: 13px; color: var(--text-secondary); margin: 8px 0; }
-.project-status-label, .project-recipe-title, .project-duration, .project-card-stats dt { display: flex; align-items: center; gap: 6px; }
+.project-cover { flex-shrink: 0; height: 160px; background: var(--bg-secondary); position: relative; overflow: hidden; }
+.project-cover img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.project-owner { position: absolute; top: 9px; left: 9px; max-width: calc(100% - 18px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; background: var(--card-bg); color: var(--text-primary); padding: 4px 9px; border-radius: 20px; font-size: 12px; box-shadow: var(--shadow-sm); }
+.project-no-recipe { position: absolute; bottom: 10px; left: 50%; transform: translateX(-50%); display: inline-flex; align-items: center; gap: 6px; max-width: calc(100% - 16px); padding: 5px 9px; border-radius: 20px; background: var(--card-bg); color: var(--text-secondary); font-size: 11px; white-space: nowrap; }
+.project-no-recipe svg { flex-shrink: 0; }
+.project-card-copy { padding: 8px 10px; }
+.project-card-title-row { display: flex; align-items: center; justify-content: space-between; gap: 7px; height: 42px; }
+.project-card h2 { font-family: 'Playfair Display', serif; font-size: 18px; line-height: 21px; height: 42px; margin: 0; min-width: 0; flex: 1; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.project-status-label, .project-duration { display: inline-flex; align-items: center; gap: 5px; }
+.project-card .project-status-label { flex-shrink: 0; padding: 4px 7px; border-radius: 20px; background: var(--accent-muted); color: var(--accent); font-size: 11px; white-space: nowrap; }
 .project-status-label { color: var(--accent); font-size: 12px; }
 .project-status-label.is-finished { color: var(--text-secondary); }
-.project-card-stats { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; border-top: 1px solid var(--border); padding-top: 14px; margin: 14px 0 0; }
-.project-card-stats dt { font-size: 11px; color: var(--text-secondary); }
-.project-card-stats dd { margin: 6px 0; font-size: 13px; }
-.project-details-link, .projects-page .project-details-link { border-radius: 0; border: 0; border-top: 1px solid var(--border); justify-content: space-between; padding: 10px 18px; width: 100%; font-size: 13px; }
+.project-card-stats { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; border-top: 1px solid var(--border); padding-top: 7px; margin: 7px 0 0; }
+.project-card-stats > div + div { border-left: 1px solid var(--border); padding-left: 10px; }
+.project-card-stats dd { display: flex; align-items: center; gap: 5px; margin: 0; font-size: 12px; line-height: 16px; white-space: nowrap; }
+.project-card-stats dd svg { flex-shrink: 0; color: var(--text-secondary); }
+.project-card-sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
+.project-details-link, .projects-page .project-details-link { border-radius: 0; border: 0; border-top: 1px solid var(--border); justify-content: space-between; padding: 9px 12px; width: 100%; height: 44px; flex-shrink: 0; font-size: 12px; }
 .project-tags { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 12px; }
 .project-tags span { font-size: 11px; background: var(--accent-muted); color: var(--text-primary); padding: 4px 8px; border-radius: 12px; }
 .projects-empty { text-align: center; padding: 60px 16px; color: var(--text-secondary); }
@@ -119,23 +124,26 @@
 
 .project-workspace-grid--tools-hidden { grid-template-columns: minmax(0, 1fr); }
 .project-workspace-tools[hidden] { display: none; }
-/* Dense cards retain readable project names and dates on phones. */
+/* Two compact columns match the phone reference; Large remains a single card. */
 @media (max-width: 640px) {
+  .projects-grid { gap: 12px; }
+  .projects-grid--small, .projects-grid--medium { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .projects-grid--small .project-cover { height: clamp(84px, 22vw, 130px); }
+  .projects-grid--medium .project-cover { height: clamp(100px, 27vw, 170px); }
+  .projects-grid--large .project-cover { height: 190px; }
+  .project-card-copy { padding: 7px 8px; }
+  .project-card-title-row { gap: 5px; align-items: center; height: 34px; }
+  .project-card h2 { font-size: 14px; line-height: 17px; height: 34px; }
+  .project-card .project-status-label { padding: 3px 5px; font-size: 9px; }
+  .project-card-stats { gap: 5px; margin-top: 8px; padding-top: 8px; }
+  .project-card-stats dd { font-size: 11px; gap: 4px; }
+  .project-card-stats dd svg { width: 12px; height: 12px; }
+  .project-card-stats > div + div { padding-left: 5px; }
+  .projects-page .project-details-link { display: none; }
+}
+@media (max-width: 359px) {
   .projects-grid { gap: 8px; }
-  .projects-grid--small .project-cover { height: 105px; }
-  .projects-grid--medium .project-cover { height: 150px; }
-  .projects-grid--large .project-cover { height: 220px; }
-  .projects-grid--small .project-card-copy { padding: 8px; }
-  .projects-grid--medium .project-card-copy { padding: 12px; }
-  .projects-grid--small .project-card h2 { font-size: 15px; line-height: 1.3; }
-  .projects-grid--medium .project-card h2 { font-size: 19px; }
-  .projects-grid--small .project-card p { font-size: 11px; }
-  .projects-grid--small .project-owner { left: 5px; right: 5px; top: 7px; max-width: calc(100% - 10px); padding: 4px 6px; font-size: 11px; }
-  .projects-grid--small .project-card-stats, .projects-grid--medium .project-card-stats { grid-template-columns: 1fr; gap: 5px; }
-  .projects-grid--small .project-card-stats dd { font-size: 11px; }
-  .projects-grid--small .project-card-stats dt { flex-wrap: wrap; font-size: 10px; }
-  .projects-grid--small .project-status-label { font-size: 10px; flex-wrap: wrap; }
-  .projects-grid--small .project-recipe-title { display: none; }
-  .projects-grid--small .project-details-link { flex-direction: column; justify-content: center; padding: 8px 5px; gap: 4px; font-size: 11px; }
-  .projects-grid--medium .project-details-link { padding: 10px 8px; font-size: 12px; }
+    .project-card-stats dd { font-size: 10px; }
+  .project-card-stats dd svg { width: 11px; height: 11px; }
+  .project-card .project-status-label { font-size: 9px; }
 }

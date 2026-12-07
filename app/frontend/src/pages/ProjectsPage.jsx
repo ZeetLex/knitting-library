@@ -19,28 +19,32 @@ function elapsed(project, t) {
 export function ProjectCard({ project, onOpen, onOpenRecipe }) {
   const { t, language } = useApp();
   const [brokenImage, setBrokenImage] = useState(false);
+  useEffect(() => setBrokenImage(false), [project.recipe?.id, project.recipe?.thumbnail_version]);
+  const useDefaultCover = !project.recipe?.thumbnail_path || brokenImage;
   return <article className="project-card">
     <button className="project-card-open" onClick={() => onOpen(project)}>
       <div className="project-cover">
-        {project.recipe?.thumbnail_path && !brokenImage
-          ? <img alt="" loading="lazy" src={thumbnailUrl(project.recipe.id, project.recipe.thumbnail_version)} onError={() => setBrokenImage(true)} />
-          : <FolderOpen size={42} strokeWidth={1.2} />}
+        <img alt="" loading="lazy" data-project-fallback={useDefaultCover || undefined}
+          src={useDefaultCover ? '/images/project-placeholder.jpg' : thumbnailUrl(project.recipe.id, project.recipe.thumbnail_version)}
+          onError={() => setBrokenImage(true)} />
         <span className="project-owner">{project.username || t('unknownUser')}</span>
+        {!project.recipe && <span className="project-no-recipe"><BookOpen size={14} />{t('projectNoRecipe')}</span>}
       </div>
       <div className="project-card-copy">
-        <span className={`project-status-label ${project.finished_at ? 'is-finished' : ''}`}>{project.finished_at ? <CheckCircle2 size={14} /> : <Clock3 size={14} />}{t(project.finished_at ? 'projectFinished' : 'projectActive')}</span>
-        <h2>{project.name}</h2>
-        {project.recipe && <p className="project-recipe-title"><BookOpen size={14} />{project.recipe.title}</p>}
+        <div className="project-card-title-row">
+          <h2 title={project.name}>{project.name}</h2>
+          <span className={`project-status-label ${project.finished_at ? 'is-finished' : ''}`}>{project.finished_at ? <CheckCircle2 size={13} /> : <Clock3 size={13} />}{t(project.finished_at ? 'projectFinished' : 'projectActive')}</span>
+        </div>
         <dl className="project-card-stats">
-          <div><dt><CalendarDays size={14} />{t('startedAt')}</dt><dd>{projectDate(project.started_at).toLocaleDateString(getLanguageLocale(language))}</dd></div>
-          <div><dt><Clock3 size={14} />{t('projectElapsed')}</dt><dd>{elapsed(project, t)}</dd></div>
+          <div><dt className="project-card-sr-only">{t('startedAt')}</dt><dd><CalendarDays size={14} aria-hidden="true" />{projectDate(project.started_at).toLocaleDateString(getLanguageLocale(language))}</dd></div>
+          <div><dt className="project-card-sr-only">{t('projectElapsed')}</dt><dd><Clock3 size={14} aria-hidden="true" />{elapsed(project, t)}</dd></div>
         </dl>
-        {(project.size || project.needle_sizes) && <p>{[project.size, project.needle_sizes].filter(Boolean).join(' · ')}</p>}
-        {!!project.yarns.length && <p className="project-yarn-summary">{project.yarns.map(y => [y.name, y.colour].filter(Boolean).join(' / ')).join(' · ')}</p>}
-        {!!project.tags.length && <div className="project-tags">{project.tags.map(tag => <span key={tag}>{tag}</span>)}</div>}
       </div>
     </button>
-    {project.recipe && onOpenRecipe && <button className="project-details-link" onClick={() => onOpenRecipe(project)}><BookOpen size={15} />{t('projectOpenRecipe')}</button>}
+    <button className="project-details-link" onClick={() => project.recipe && onOpenRecipe ? onOpenRecipe(project) : onOpen(project)}>
+      {project.recipe && onOpenRecipe ? <BookOpen size={15} /> : <FolderOpen size={15} />}
+      {t(project.recipe && onOpenRecipe ? 'projectOpenRecipe' : 'projectOpen')}
+    </button>
   </article>;
 }
 
@@ -110,7 +114,7 @@ export default function ProjectsPage({ projectId, onSelect, onOpenRecipe, initia
   const viewStorageKey = `knitting_projects_card_size_${user.id}`;
   const [cardSize, setCardSize] = useState(() => {
     try { const saved = localStorage.getItem(viewStorageKey); if (['small', 'medium', 'large'].includes(saved)) return saved; } catch {}
-    return window.innerWidth < 641 ? 'large' : 'small';
+    return 'small';
   });
   const changeCardSize = size => {
     setCardSize(size);
