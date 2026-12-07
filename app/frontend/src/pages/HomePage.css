@@ -739,3 +739,14 @@
     font-size: 12px;
   }
 }
+
+/* Dashboard cards keep their own compact proportions, independent of Projects. */
+.home-project-card { height: 104px; min-height: 104px; overflow: hidden; flex-shrink: 0; }
+.home-project-card .home-recipe-copy { min-width: 0; gap: 2px; }
+.home-project-card .home-recipe-copy strong { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: block; }
+.home-project-card .home-recipe-copy > span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 640px) {
+  .home-project-card { height: 74px; min-height: 74px; }
+  .home-project-card .home-recipe-copy > span:last-child { display: none; }
+  .home-project-card .home-recipe-copy { gap: 1px; }
+}

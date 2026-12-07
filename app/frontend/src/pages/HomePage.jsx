@@ -8,7 +8,7 @@ import { fetchRecipes, fetchStats, thumbnailUrl } from '../utils/api';
 import { getLanguageLocale } from '../utils/translations';
 import AppBrand from '../components/AppBrand';
 import './HomePage.css';
-import { ProjectCard } from './ProjectsPage';
+import { projectDate } from '../utils/projectTime.mjs';
 import { fetchProjects } from '../utils/api';
 
 function fmtDate(iso, language) {
@@ -76,6 +76,23 @@ function MiniRecipeCard({ recipe, mode, onOpen }) {
   );
 }
 
+function HomeProjectCard({ project, onOpen }) {
+  const { t, language } = useApp();
+  const [broken, setBroken] = useState(false);
+  useEffect(() => setBroken(false), [project.recipe?.id, project.recipe?.thumbnail_version]);
+  return <button className="home-recipe-card home-project-card" onClick={() => onOpen(project)}>
+    <div className="home-recipe-thumb"><img alt="" loading="lazy"
+      src={project.recipe?.thumbnail_path && !broken ? thumbnailUrl(project.recipe.id, project.recipe.thumbnail_version) : '/images/project-placeholder.jpg'}
+      onError={() => setBroken(true)} /></div>
+    <div className="home-recipe-copy">
+      <div className="home-recipe-meta-row"><span className="home-recipe-kicker">{project.finished_at ? <CheckCircle size={12} /> : <Play size={12} />}{t(project.finished_at ? 'projectFinished' : 'projectActive')}</span></div>
+      <strong title={project.name}>{project.name}</strong>
+      <span>{t('startedBy')}: {project.username || t('unknownUser')}</span>
+      <span>{t(project.finished_at ? 'finishedAt' : 'startedAt')}: {projectDate(project.finished_at || project.started_at).toLocaleDateString(getLanguageLocale(language))}</span>
+    </div>
+  </button>;
+}
+
 function MobileLatestRelease({ release }) {
   const { t } = useApp();
   if (!release) return null;
@@ -113,7 +130,7 @@ function HomeProjectPanel({ onOpenProject, panelKey, panel, loading, onOpenRecip
           Array.from({ length: 3 }).map((_, i) => <div key={i} className="home-card-skeleton skeleton" />)
         ) : panel.items.length > 0 ? (
           panel.items.slice(0, 6).map(recipe => recipe.started_at ? (
-            <ProjectCard key={recipe.id} project={recipe} onOpen={onOpenProject} onOpenRecipe={project => onOpenRecipe(project.recipe.id, 'original', project, { view: 'home', projectId: null })} />
+            <HomeProjectCard key={recipe.id} project={recipe} onOpen={onOpenProject} />
           ) : (
             <MiniRecipeCard
               key={recipe.id}
@@ -153,8 +170,8 @@ export default function HomePage({ onOpenProject, onOpenRecipe, onNavigate, onAd
         fetchRecipes({ per_page: 80 }).catch(() => ({ recipes: [] })),
       ]);
       setStats(statsData);
-      setActive(activeData.projects.filter(p => !p.finished_at));
-      setFinished(activeData.projects.filter(p => p.finished_at));
+      setActive(activeData.projects.filter(p => !p.archived_at && !p.finished_at));
+      setFinished(activeData.projects.filter(p => !p.archived_at && p.finished_at));
       setRandomPool(recipesData.recipes || []);
     } catch (error) {
       console.error(error);
@@ -243,7 +260,7 @@ export default function HomePage({ onOpenProject, onOpenRecipe, onNavigate, onAd
           {loading ? (
             Array.from({ length: 3 }).map((_, i) => <div key={i} className="home-card-skeleton skeleton" />)
           ) : current.items.length > 0 ? (
-            current.items.map(recipe => (
+            current.items.map(recipe => recipe.started_at ? <HomeProjectCard key={recipe.id} project={recipe} onOpen={onOpenProject} /> : (
               <MiniRecipeCard
                 key={recipe.id}
                 recipe={recipe}
@@ -255,7 +272,7 @@ export default function HomePage({ onOpenProject, onOpenRecipe, onNavigate, onAd
             <div className="home-empty">
               <FolderOpen size={30} />
               <p>{current.empty}</p>
-              <button onClick={panel === 'active' ? () => onNavigate('recipes') : onAddRecipe}>
+              <button onClick={panel === 'active' ? () => onNavigate('projects') : onAddRecipe}>
                 {panel === 'active' ? t('homeBrowseRecipes') : t('addRecipe')}
               </button>
             </div>

@@ -90,6 +90,7 @@ function ProjectEditor({ project, onSaved, onBack, onOpenRecipe, initialRecipeId
           <button type="button" onClick={() => change('yarns', [...draft.yarns, { name: '', colour: '' }])}><Plus size={16} />{t('projectAddYarn')}</button>
         </section>
         <label>{t('tags')}<input value={tagsText} placeholder={t('projectTagsHint')} onChange={e => setTagsText(e.target.value)} /></label>
+        <label>{t('projectShortNote')}<textarea rows={2} maxLength={500} value={draft.short_note || ''} onChange={e => change('short_note', e.target.value)} /></label>
         <label>{t('projectNotes')}<textarea rows={5} maxLength={20000} value={draft.notes} onChange={e => change('notes', e.target.value)} /></label>
         <div className="project-editor-recipe-actions">
           <button type="button" onClick={() => setRecipePicker(true)}><BookOpen size={16} />{t(draft.recipe_id ? 'projectChangeRecipe' : 'projectAttachRecipe')}</button>
@@ -104,7 +105,7 @@ function ProjectEditor({ project, onSaved, onBack, onOpenRecipe, initialRecipeId
   </section>;
 }
 
-export default function ProjectsPage({ projectId, onSelect, onOpenRecipe, initialRecipeId }) {
+export default function ProjectsPage({ projectId, onSelect, onOpenRecipe, initialRecipeId, backLabel }) {
   const { t, user } = useApp();
   const [editing, setEditing] = useState(false);
   useEffect(() => setEditing(false), [projectId]);
@@ -128,7 +129,7 @@ export default function ProjectsPage({ projectId, onSelect, onOpenRecipe, initia
   useEffect(() => { const timer = setInterval(() => setProjects(p => [...p]), 60000); return () => clearInterval(timer); }, []);
   const filter = (key, value) => setFilters(f => ({ ...f, [key]: value }));
   const matching = projects.filter(p => (!filters.owner || p.user_id === filters.owner) && `${p.name} ${p.recipe?.title || ''} ${p.tags.join(' ')}`.toLocaleLowerCase().includes(filters.search.toLocaleLowerCase()));
-  const visible = matching.filter(p => filters.status === 'all' || p.status === filters.status);
+  const visible = matching.filter(p => filters.status === 'archived' ? !!p.archived_at : !p.archived_at && (filters.status === 'all' || p.status === filters.status));
   const selected = projects.find(p => p.id === projectId);
   const open = project => onSelect(project.id);
   const backToList = () => { setEditing(false); onSelect(null); load(); };
@@ -137,8 +138,8 @@ export default function ProjectsPage({ projectId, onSelect, onOpenRecipe, initia
     {projectId ? loading ? <p role="status">{t('loading')}</p> : projectId === 'new' || selected ?
       projectId === 'new' || editing ? <ProjectEditor key={projectId} project={selected} initialRecipeId={initialRecipeId}
         onBack={selected ? () => setEditing(false) : backToList} onDeleted={backToList} onOpenRecipe={onOpenRecipe} onSaved={saved} /> :
-      <ProjectWorkspace key={selected.id} project={selected} elapsed={elapsed(selected, t)} onBack={backToList}
-        onEdit={() => setEditing(true)} onOpenRecipe={onOpenRecipe}
+      <ProjectWorkspace key={selected.id} project={selected} elapsed={elapsed(selected, t)} onBack={backToList} backLabel={backLabel}
+        onEdit={() => setEditing(true)} onOpenRecipe={onOpenRecipe} onCopied={saved} onDeleted={backToList}
         onChanged={project => setProjects(items => items.map(item => item.id === project.id ? project : item))} />
       : <><p role="alert">{error || t('projectMissing')}</p><button onClick={backToList}>{t('projectsTitle')}</button></> : <>
       <CollectionToolbar
@@ -152,8 +153,8 @@ export default function ProjectsPage({ projectId, onSelect, onOpenRecipe, initia
         middleControls={<>
           <select className="collection-sort-btn projects-filter-select" aria-label={t('status')}
             value={filters.status} onChange={e => filter('status', e.target.value)}>
-            {['active', 'finished', 'all'].map(status => <option key={status} value={status}>
-              {t({ active: 'projectActive', finished: 'projectFinished', all: 'projectAll' }[status])}
+            {['active', 'finished', 'all', 'archived'].map(status => <option key={status} value={status}>
+              {t({ active: 'projectActive', finished: 'projectFinished', all: 'projectAll', archived: 'projectArchived' }[status])}
             </option>)}
           </select>
           <select className="collection-sort-btn projects-filter-select" aria-label={t('startedBy')}
@@ -173,8 +174,8 @@ export default function ProjectsPage({ projectId, onSelect, onOpenRecipe, initia
         compactSearch
       />
       <div className="projects-counts" aria-live="polite">
-        <span><strong>{matching.filter(project => !project.finished_at).length}</strong> {t('projectActive')}</span>
-        <span><strong>{matching.filter(project => project.finished_at).length}</strong> {t('projectFinished')}</span>
+        <span><strong>{matching.filter(project => !project.archived_at && !project.finished_at).length}</strong> {t('projectActive')}</span>
+        <span><strong>{matching.filter(project => !project.archived_at && project.finished_at).length}</strong> {t('projectFinished')}</span>
       </div>
       {error && <p className="project-error" role="alert">{error} <button onClick={load}>{t('projectRetry')}</button></p>}
       {loading ? <p role="status">{t('loading')}</p> : !visible.length && !error ? <div className="projects-empty"><FolderOpen size={40} /><h2>{t('projectEmpty')}</h2><p>{t('projectEmptyHint')}</p><button onClick={() => onSelect('new')}>{t('projectNew')}</button></div> : <div className={`projects-grid projects-grid--${cardSize}`}>{visible.map(p => <ProjectCard key={p.id} project={p} onOpen={open} onOpenRecipe={project => onOpenRecipe(project, true)} />)}</div>}
@@ -186,6 +187,6 @@ export function RecipeProjectBar({ recipeId, projectId, onSelect, onDetails, onN
   const { t } = useApp();
   const [projects, setProjects] = useState([]);
   const [error, setError] = useState('');
-  useEffect(() => { let cancelled = false; fetchProjects().then(data => { if (!cancelled) setProjects(data.projects.filter(p => p.recipe_id === recipeId)); }).catch(e => { if (!cancelled) setError(e.message); }); return () => { cancelled = true; }; }, [recipeId, projectId]);
+  useEffect(() => { let cancelled = false; fetchProjects().then(data => { if (!cancelled) setProjects(data.projects.filter(p => p.recipe_id === recipeId && !p.archived_at)); }).catch(e => { if (!cancelled) setError(e.message); }); return () => { cancelled = true; }; }, [recipeId, projectId]);
   return <div className="recipe-project-bar"><label><span className="recipe-project-label">{t('projectDetails')}</span><select value={projectId || ''} onChange={e => onSelect(e.target.value || null)}><option value="">{t('projectChooseProject')}</option>{projects.map(p => <option key={p.id} value={p.id}>{p.username} · {p.name} · {t(p.finished_at ? 'projectFinished' : 'projectActive')} · {localInput(p.started_at).replace('T', ' ')}</option>)}</select></label>{projectId && <button onClick={onDetails}>{t('projectOpen')}</button>}<button onClick={onNew} title={t('projectNew')} aria-label={t('projectNew')}><Plus size={16} /><span className="recipe-project-new-label">{t('projectNew')}</span></button>{error && <p role="alert">{error}</p>}</div>;
 }

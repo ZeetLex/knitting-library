@@ -116,7 +116,7 @@ def _project_owner_filter(current_user: Optional[dict], alias: str = "ps", proje
 
 
 def _apply_project_status(recipe: dict, sessions: list[dict]) -> None:
-    active = next((s for s in reversed(sessions) if not s["finished_at"]), None)
+    active = next((s for s in reversed(sessions) if not s["finished_at"] and not s.get("archived_at")), None)
     latest_finished = next((s for s in reversed(sessions) if s["finished_at"]), None)
     recipe["active_session_id"] = None
     recipe["active_started_at"] = None
@@ -166,7 +166,7 @@ def _get_recipe_full(recipe_id: str, conn, current_user: Optional[dict] = None, 
     recipe["preferred_source"] = "pdf" if recipe["has_pdf"] else ("images" if recipe["has_images"] else recipe["file_type"])
     owner_sql, owner_params = _project_owner_filter(current_user, "ps", project_scope)
     sessions = conn.execute(
-        """SELECT ps.id, ps.name, ps.user_id, ps.username, ps.started_at, ps.finished_at, ps.yarn_id, ps.yarn_colour_id,
+        """SELECT ps.id, ps.name, ps.user_id, ps.username, ps.started_at, ps.finished_at, ps.archived_at, ps.yarn_id, ps.yarn_colour_id,
                   y.name as yarn_name, yc.name as yarn_colour
            FROM project_sessions ps
            LEFT JOIN yarns y        ON ps.yarn_id=y.id
@@ -345,7 +345,7 @@ def _get_recipes_summary(
     # 4. Project status — scoped for library views, global for Home/admin.
     owner_sql, owner_params = _project_owner_filter(current_user, "ps", project_scope)
     session_rows = conn.execute(
-        f"""SELECT ps.recipe_id, ps.id, ps.user_id, ps.username, ps.started_at, ps.finished_at
+        f"""SELECT ps.recipe_id, ps.id, ps.user_id, ps.username, ps.started_at, ps.finished_at, ps.archived_at
             FROM project_sessions ps
             WHERE ps.recipe_id IN ({placeholders}){owner_sql}
             ORDER BY ps.started_at ASC""",
@@ -434,7 +434,7 @@ def list_recipes(
         LEFT JOIN recipe_tags rt       ON r.id=rt.recipe_id
         LEFT JOIN tags t               ON rt.tag_id=t.id
         LEFT JOIN (
-            SELECT DISTINCT recipe_id FROM project_sessions WHERE finished_at IS NULL{session_scope_sql}
+            SELECT DISTINCT recipe_id FROM project_sessions WHERE archived_at IS NULL AND finished_at IS NULL{session_scope_sql}
         ) active_ps ON active_ps.recipe_id = r.id
         LEFT JOIN (
             SELECT DISTINCT recipe_id FROM project_sessions WHERE 1=1{session_scope_sql}
@@ -471,7 +471,7 @@ def list_recipes(
     # because project_status is derived, not stored.
     if status in ("active", "started"):
         id_query += """ AND r.id IN (
-            SELECT recipe_id FROM project_sessions WHERE finished_at IS NULL""" + session_scope_sql + """
+            SELECT recipe_id FROM project_sessions WHERE recipe_id IS NOT NULL AND archived_at IS NULL AND finished_at IS NULL""" + session_scope_sql + """
         )"""
         params.extend(session_scope_params)
     elif status == "finished":
@@ -482,9 +482,9 @@ def list_recipes(
             params.extend(session_scope_params)
         else:
             id_query += """ AND r.id NOT IN (
-                SELECT recipe_id FROM project_sessions WHERE finished_at IS NULL""" + session_scope_sql + """
+                SELECT recipe_id FROM project_sessions WHERE recipe_id IS NOT NULL AND archived_at IS NULL AND finished_at IS NULL""" + session_scope_sql + """
             ) AND r.id IN (
-                SELECT recipe_id FROM project_sessions WHERE 1=1""" + session_scope_sql + """
+                SELECT recipe_id FROM project_sessions WHERE finished_at IS NOT NULL""" + session_scope_sql + """
             )"""
             params.extend([*session_scope_params, *session_scope_params])
 
@@ -980,7 +980,7 @@ def delete_tag(name: str, current_user: dict = Depends(get_current_user)):
 
 def _get_editable_project_session(conn, recipe_id: str, session_id: str, current_user: dict):
     query = """
-        SELECT ps.id, ps.recipe_id, ps.user_id, ps.username, ps.started_at, ps.finished_at,
+        SELECT ps.id, ps.recipe_id, ps.user_id, ps.username, ps.started_at, ps.finished_at, ps.archived_at,
                ps.yarn_id, ps.yarn_colour_id, r.title
         FROM project_sessions ps
         JOIN recipes r ON r.id=ps.recipe_id
@@ -1064,14 +1064,14 @@ def finish_project(recipe_id: str, data: dict = Body(default={}), current_user: 
         active_sql = (
             "SELECT ps.id, r.title FROM project_sessions ps "
             "JOIN recipes r ON r.id=ps.recipe_id "
-            "WHERE ps.recipe_id=? AND ps.id=? AND ps.finished_at IS NULL"
+            "WHERE ps.recipe_id=? AND ps.id=? AND ps.finished_at IS NULL AND ps.archived_at IS NULL"
         )
         active_params = [recipe_id, session_id]
     else:
         active_sql = (
             "SELECT ps.id, r.title FROM project_sessions ps "
             "JOIN recipes r ON r.id=ps.recipe_id "
-            "WHERE ps.recipe_id=? AND ps.finished_at IS NULL"
+            "WHERE ps.recipe_id=? AND ps.finished_at IS NULL AND ps.archived_at IS NULL"
         )
         active_params = [recipe_id]
     if not current_user.get("is_admin"):
@@ -1085,7 +1085,7 @@ def finish_project(recipe_id: str, data: dict = Body(default={}), current_user: 
     if not active:
         conn.close()
         raise HTTPException(status_code=400, detail="No active session")
-    conn.execute("UPDATE project_sessions SET finished_at=? WHERE id=?", (datetime.utcnow().isoformat(), active["id"]))
+    conn.execute("UPDATE project_sessions SET finished_at=?,progress_percent=100 WHERE id=?", (datetime.utcnow().isoformat(), active["id"]))
     _log_user_action(
         conn,
         current_user,
@@ -1125,7 +1125,7 @@ def save_feedback(recipe_id: str, data: dict, current_user: dict = Depends(get_c
         raise HTTPException(status_code=404, detail="Session not found")
     now = datetime.utcnow().isoformat()
     if data.get("finish_session") and not sess["finished_at"]:
-        conn.execute("UPDATE project_sessions SET finished_at=? WHERE id=?", (now, session_id))
+        conn.execute("UPDATE project_sessions SET finished_at=?,progress_percent=100 WHERE id=?", (now, session_id))
         _log_user_action(
             conn,
             current_user,
