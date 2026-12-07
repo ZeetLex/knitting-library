@@ -339,3 +339,24 @@
   font-size: 14px;
 }
 .project-enter-arrow { margin-left: auto; transform: rotate(180deg); }
+
+/* Keep both filters and card sizes on one compact mobile control row. */
+@media (max-width: 899px) {
+  .projects-page .collection-toolbar-rail {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr) auto;
+    gap: 6px;
+    align-items: center;
+    padding-bottom: 0;
+  }
+  .projects-page .projects-filter-select {
+    width: 100%;
+    min-width: 0;
+    min-height: 44px;
+    padding: 8px 18px 8px 7px;
+    font-size: 12px;
+    text-overflow: ellipsis;
+  }
+  .projects-page .collection-view-switcher { gap: 0; padding: 2px; }
+  .projects-page .collection-view-btn { flex-shrink: 0; }
+}

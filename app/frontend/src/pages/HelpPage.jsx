@@ -82,6 +82,7 @@ function useSections(t) {
         { labelKey: 'projectDetails',           key: 'helpS5Details' },
         { labelKey: 'projectAttachRecipe',      key: 'helpS5Attach' },
         { labelKey: 'projectTools',             key: 'helpS5Tools' },
+        { labelKey: 'projectToolGoal',          key: 'helpS5ToolLayout' },
         { labelKey: 'projectDetails',           key: 'helpS5Workspace' },
         { labelKey: 'helpLabelGridSizes',        key: 'helpS5Layout' },
         { labelKey: 'helpLabelStatusFilter',    key: 'helpS5Filter' },

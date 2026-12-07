@@ -71,6 +71,46 @@ let browser, page;
   await page.getByRole('tab',{name:'Project tools',exact:true}).click();
   assert.equal(await page.locator('.kt-panel--embedded .kt-counter-number').textContent(),'2');
   await poll(()=>api('/projects/'+project.id+'/knitting-tools'),r=>r.data.currentRow===2);
+  const tools=page.locator('.kt-panel--project-workspace');
+  assert(await tools.isVisible());
+  await tools.locator('.kt-counter-center').click();
+  assert.equal(await tools.locator('.kt-completed-box span').textContent(),'1');
+  await tools.getByRole('button',{name:'Goal / milestone',exact:true}).click();
+  await tools.getByLabel('Target completed rounds',{exact:true}).fill('30');
+  await tools.locator('.kt-project-goal-form').getByRole('button',{name:/^Save(?: changes)?$/,exact:true}).click();
+  await poll(()=>api('/projects/'+project.id+'/knitting-tools'),r=>r.data.roundGoal===30);
+  await tools.locator('.kt-btn--save').click();
+  await page.locator('.kt-modal-input').first().fill('Body checkpoint');
+  await page.locator('.kt-modal-footer .kt-btn--accent').click();
+  await tools.locator('.kt-save-card').waitFor();
+  for(const label of ['Body','Sleeves']){
+    await tools.getByRole('button',{name:'New counter',exact:true}).click();
+    await page.locator('.kt-modal-input').fill(label);
+    await page.locator('.kt-modal-footer .kt-btn--accent').click();
+  }
+  const named=tools.locator('.kt-project-saved-counter').first();
+  await named.locator('summary').click();
+  await named.locator('.kt-counter-row-step').last().click();
+  await poll(()=>api('/projects/'+project.id+'/knitting-tools'),r=>r.data.counters?.[0]?.value===1);
+  await named.locator('summary').click();
+  await tools.locator('.kt-project-shortcut').last().click();
+  await tools.locator('.kt-note-sheet').fill('Knitting the back. Everything is going to plan.');
+  await tools.locator('.kt-project-shortcut').first().click();
+  await tools.locator('.kt-field input').last().fill('96');
+  await poll(()=>api('/projects/'+project.id+'/knitting-tools'),r=>Number(r.data.calculator.target)===96);
+  await tools.locator('.kt-tabs .kt-tab').first().click();
+  await tools.locator('.kt-counter-side').last().click();
+  await tools.locator('.kt-counter-side').last().click();
+  for(const width of [320,390,430,768,1024,1440]){
+    await page.setViewportSize({width,height:1000});
+    assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'Project tools overflow '+width);
+    const main=await tools.locator('.kt-project-main').boundingBox(), library=await tools.locator('.kt-project-library').boundingBox();
+    if(width===1440) assert(library.x>=main.x+main.width,'Saved counters use desktop column');
+    if(width<=1024) assert(library.y>=main.y+main.height,'Saved counters stack on smaller screens');
+    if(width===390||width===1440)await page.screenshot({path:path.join(output,'project-tools-'+width+'.png'),fullPage:true});
+  }
+  await page.setViewportSize({width:1440,height:1000});
+
   await page.getByRole('tab',{name:'Project details',exact:true}).click();
   // Real recipe upload and linking.
   await page.locator('.project-recipe-empty').getByRole('button',{name:'Attach a recipe',exact:true}).click();
@@ -82,15 +122,22 @@ let browser, page;
   const linked = await poll(read,p=>p.recipe_id);
   assert.equal((await api('/recipes/'+linked.recipe_id+'/knitting-tools')).data.currentRow,2);
   // Existing recipe tools win and follow tabbed project tools.
-  await api('/recipes/'+linked.recipe_id+'/knitting-tools','PUT',{data:{currentRow:49,noteSheet:'Shared tool notes'}});
+  await api('/recipes/'+linked.recipe_id+'/knitting-tools','PUT',{data:{...(await api('/recipes/'+linked.recipe_id+'/knitting-tools')).data,currentRow:49,noteSheet:'Shared tool notes'}});
   await open(project.id);
   await page.getByRole('tab',{name:'Project tools',exact:true}).click();
   await page.waitForFunction(()=>document.querySelector('.kt-panel--embedded .kt-counter-number')?.textContent==='49');
   await page.getByRole('tab',{name:'Project details',exact:true}).click();
   await page.locator('.project-recipe-preview').click();
   await page.locator('.recipe-project-bar').waitFor();
+  assert.equal(await page.locator('.kt-panel--project-workspace').count(),0,'Recipe tools do not use project presentation');
   assert(await page.locator('.viewer-header .recipe-project-bar').isVisible());
   assert((await page.locator('.viewer-header').boundingBox()).height<=80);
+  await page.locator('.viewer-actions button').nth(1).click();
+  const recipeTools=page.locator('.kt-panel--open:not(.kt-panel--embedded)');
+  await recipeTools.waitFor();
+  assert(!((await recipeTools.getAttribute('class')).includes('kt-panel--project-workspace')));
+  assert.equal(await recipeTools.locator('.kt-project-layout').count(),0);
+  await recipeTools.locator('.kt-close').click();
   await page.locator('.viewer-back').click();
   await page.locator('.project-workspace').waitFor();
   // Copy carries setup, resets work, and shares attached recipe tools.
@@ -128,6 +175,33 @@ let browser, page;
       assert(!/\bIMG\b/.test(await card.textContent()),'No IMG placeholder');
     }
     if(width===390||width===1440)await page.screenshot({path:path.join(output,'home-redesign-'+width+'.png'),fullPage:true});
+    if(width===390||width===1440){
+      const attachedCard=page.locator('.home-project-card:visible').filter({has:page.getByText(project.name,{exact:true})});
+      await attachedCard.click();
+      const chooser=page.getByRole('dialog',{name:project.name,exact:true});
+      await chooser.waitFor();
+      assert((await chooser.boundingBox()).width<=380);
+      await page.screenshot({path:path.join(output,'home-project-chooser-'+width+'.png'),fullPage:true});
+      await page.keyboard.press('Escape');
+      await chooser.waitFor({state:'detached'});
+      assert(await attachedCard.evaluate(el=>el===document.activeElement),'Chooser restores focus');
+      await attachedCard.click();
+      await page.mouse.click(1,1);
+      await chooser.waitFor({state:'detached'});
+      await attachedCard.click();
+      await page.keyboard.press('Tab');
+      assert(await page.evaluate(()=>!!document.activeElement.closest('dialog')),'Focus stays inside chooser');
+      await chooser.getByRole('button',{name:'Open project',exact:true}).click();
+      await page.locator('.project-workspace').waitFor();
+      await page.locator('.project-workspace-back').click();
+      await attachedCard.waitFor();
+      await attachedCard.click();
+      await chooser.getByRole('button',{name:'Open recipe',exact:true}).click();
+      await page.locator('.recipe-project-bar select').waitFor();
+      assert.equal(await page.locator('.recipe-project-bar select').inputValue(),project.id);
+      await page.locator(width>=900?'.viewer-back':'.mobile-nav-back').click();
+      await attachedCard.waitFor();
+    }
     await cards.filter({hasText:standalone.name}).first().click();
     await page.locator('.project-workspace').waitFor();
     assert((await page.locator('.project-hero-cover').getAttribute('src')).includes('project-placeholder'));
@@ -154,8 +228,18 @@ let browser, page;
   await page.reload();
   await page.locator('.collection-view-btn').first().waitFor();
   await page.getByRole('combobox',{name:'Status',exact:true}).selectOption('all');
-  for(const width of [390,1440]){
+  for(const width of [320,390,430,768,1440]){
     await page.setViewportSize({width,height:1000});
+    if(width<900){
+      const filters=await page.locator('.projects-filter-select').all();
+      const sizes=await page.locator('.collection-view-switcher').boundingBox();
+      for(const filter of filters){
+        const box=await filter.boundingBox();
+        assert(Math.abs(box.y+box.height/2-(sizes.y+sizes.height/2))<2,'Filters and card sizes share one row');
+        assert(box.height>=44,'Filter touch target');
+      }
+      if(width===390)await page.screenshot({path:path.join(output,'projects-compact-header-390.png'),fullPage:true});
+    }
     for(const size of ['Small cards','Medium cards','Large cards']){
       const index=['Small cards','Medium cards','Large cards'].indexOf(size);
       await page.locator('.collection-view-btn').nth(index).click();
