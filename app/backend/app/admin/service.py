@@ -440,6 +440,8 @@ def get_ai_settings(admin: dict = Depends(require_admin)):
     conn = get_db()
     settings = _ai_settings(conn)
     conn.close()
+    from app.ai import endpoints
+    settings["task_settings"] = endpoints.public_settings()
     return settings
 
 

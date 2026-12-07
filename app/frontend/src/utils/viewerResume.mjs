@@ -69,7 +69,7 @@ export function normalizeViewMode(value) {
 
 function requestedViewTakesPrecedence(value) {
   const mode = normalizeViewMode(value);
-  return mode === 'review' || mode === 'text';
+  return mode === 'review' || mode === 'text' || mode === 'guided';
 }
 
 function resolveResumeView(saved, requested) {
@@ -77,14 +77,14 @@ function resolveResumeView(saved, requested) {
   return normalizeViewMode(saved?.viewMode || requested);
 }
 
-export function recipeViewAvailability(requested, aiEnabled, hasSavedText) {
+export function recipeViewAvailability(requested, aiEnabled, hasSavedText, hasGuided = false) {
   const showReview = aiEnabled === true;
   const showText = showReview || hasSavedText === true;
   return {
-    showTabs: showText,
+    showTabs: showText || hasGuided,
     showText,
     showReview,
-    viewMode: requested === 'review' && showReview ? 'review'
+    viewMode: requested === 'guided' && hasGuided ? 'guided' : requested === 'review' && showReview ? 'review'
       : requested === 'text' && showText ? 'text' : 'original',
   };
 }

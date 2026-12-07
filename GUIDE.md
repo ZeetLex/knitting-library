@@ -238,6 +238,8 @@ Recipe pages can have a shared editable text version generated from scanned reci
 
 Text recognition is configured by an admin under **Settings -> Admin -> AI / Text recognition**. The beta workflow uses a vision-capable OpenAI-compatible model and sends each recipe image or PDF page directly to AI for plain text transcription, one page at a time. Results are stored beside the matching original image for review.
 
+Beta also offers optional **Guided knitting**, with size-aware steps, source references and persistent background builds. Shared AI settings and task overrides support local LM Studio/Ollama endpoints, hosted APIs and the existing subscription connection. See the [guided knitting and local AI guide](docs/guided-knitting.md) for setup, model capabilities and limits.
+
 An optional second cleanup pass can send raw page text back to AI for Markdown cleanup after scanning completes. This cleanup step is disabled unless an admin enables it.
 
 Admins can preview and edit scan and cleanup prompts, tune max output tokens, configure scan and cleanup temperatures, and fetch model names from the configured OpenAI-compatible endpoint. Model fetching only lists models; generation settings are sent with each chat completion request.

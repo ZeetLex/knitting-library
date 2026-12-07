@@ -778,6 +778,8 @@ def get_db() -> sqlite3.Connection:
         created_at TEXT NOT NULL)""")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_ai_requests_job ON ai_request_metrics(job_id, page_order)")
     conn.commit()
+    from app.guided.schema import ensure as ensure_guided_schema
+    ensure_guided_schema(conn)
     return conn
 
 

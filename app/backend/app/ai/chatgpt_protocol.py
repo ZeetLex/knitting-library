@@ -121,8 +121,8 @@ def list_models(access_token: str) -> list[dict]:
 
 def response_payload(model: str, text: str, image_url: str | None = None, *, reasoning=None, detail=None) -> dict:
     content = [{"type": "input_text", "text": text}]
-    if image_url:
-        content.append({"type": "input_image", "image_url": image_url})
+    for url in (image_url if isinstance(image_url, list) else [image_url]) if image_url else []:
+        content.append({"type": "input_image", "image_url": url})
         if detail is not None:
             content[-1]["detail"] = detail
     payload = {"model": model, "store": False, "stream": True,

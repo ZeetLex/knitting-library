@@ -1,0 +1,16 @@
+Guided knitting attribution
+
+The guide reader, PDF reader, size and unit parsing, guide schemas, prompts,
+progress presentation and associated tests include adaptations from:
+
+  wight-trash/knitting-library, commit 85374bee1c14d791fa854764a97a5545f88cfc9d
+  https://github.com/wight-trash/knitting-library
+
+That repository distributes these files under the MIT License and retains:
+  Copyright (c) 2026 Kjetil Ihrstad
+
+The MIT license and permission notice are preserved in LICENSE. Credit is
+also due to the fork's contributors for their guided-knitting development.
+
+This integration replaces the fork's AI transport, settings and job lifecycle
+with beta's local/hosted endpoint and subscription approval handling.

@@ -3,6 +3,8 @@
 
 !Dockerfile
 !entrypoint.sh
+!LICENSE
+!NOTICE
 
 !app/
 !app/backend/

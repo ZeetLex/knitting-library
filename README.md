@@ -11,6 +11,7 @@ The project started as a practical home tool: a private place to keep knitting p
 - Stores PDF patterns and scanned image recipes with generated thumbnails.
 - Provides searchable recipe browsing, categories, tags, and project status filters.
 - Supports page annotations, recipe text versions, image cleanup tools, and per-recipe knitting tools for counters, increase/decrease calculations, and notes.
+- Offers optional AI-generated, size-aware knitting guides, with local LM Studio/Ollama endpoints, task overrides, source references, and background build progress. See the [guided knitting guide](docs/guided-knitting.md).
 - Tracks active and finished projects per user, with shared household visibility.
 - Provides a Projects tab for standalone or recipe-linked work, with dates, elapsed time, multiple yarns, size, needles, tags, and notes. Each project opens its own workspace with counters, calculations, and tool notes; attached recipes share their saved tools.
 - Manages yarn and thread references, color variants, stock, needles, tools, and notions.

@@ -1,3 +1,4 @@
+import AITaskSettings from '../guided/AITaskSettings';
 /**
  * SettingsPage.js
  * User settings (appearance, account, data) + admin panel (users, logs, mail, 2FA).
@@ -1496,6 +1497,7 @@ function AISection() {
         </div>
 
         }
+        <AITaskSettings />
         {status === 'saved' && <p className="status-success">{t('saved')}</p>}
         {status?.startsWith('test_ok:') && <p className="status-success">{t('aiTestOk')} {status.slice(8)}</p>}
         {status?.startsWith('error:') && <p className="status-error">{status.slice(6)}</p>}

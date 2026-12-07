@@ -30,6 +30,7 @@ RUN apk upgrade --no-cache \
     libffi-dev
 
 WORKDIR /app/backend
+COPY LICENSE NOTICE /app/
 COPY app/backend/requirements.txt app/backend/requirements.lock ./
 
 # Install runtime libraries explicitly so removing build dependencies preserves them.

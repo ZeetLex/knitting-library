@@ -4,7 +4,7 @@ import { FileText, Image, Maximize2 } from 'lucide-react';
 import { recipeReadingViews } from '../utils/recipeToolbar.mjs';
 import './RecipeToolbar.css';
 
-export default function RecipeToolbar({ recipe, showText, activeView, onSelect, onFullscreen, t, suspended = false }) {
+export default function RecipeToolbar({ recipe, showText, showGuided, activeView, onSelect, onFullscreen, t, suspended = false }) {
   const expandedRef = useRef(null);
   const [compact, setCompact] = useState(false);
   useEffect(() => {
@@ -17,9 +17,9 @@ export default function RecipeToolbar({ recipe, showText, activeView, onSelect, 
     observer.observe(element);
     return () => observer.disconnect();
   }, [activeView]);
-  const views = recipeReadingViews(recipe, showText);
+  const views = recipeReadingViews(recipe, showText, showGuided);
   const label = view => view === 'pdf' ? 'PDF' : view === 'images' ? t('imagesView')
-    : view === 'text' ? t('readingTextView') : t('originalView');
+    : view === 'guided' ? t('guidedTab') : view === 'text' ? t('readingTextView') : t('originalView');
   const controls = small => <div className="recipe-reading-controls" role="group" aria-label={t('recipeViewTabs')}>
     {views.map(view => {
       const Icon = view === 'images' || view === 'original' ? Image : FileText;
@@ -28,7 +28,7 @@ export default function RecipeToolbar({ recipe, showText, activeView, onSelect, 
           {!small && <Icon size={17} />}<span>{label(view)}</span>
         </button>;
     })}
-    {activeView !== 'text' && <button type="button" className="recipe-reading-fullscreen" onClick={onFullscreen}
+    {!['text','guided'].includes(activeView) && <button type="button" className="recipe-reading-fullscreen" onClick={onFullscreen}
       aria-label={t('openFull')} title={t('openFull')}><Maximize2 size={19} /></button>}
   </div>;
   return <>

@@ -602,7 +602,7 @@ def _bounded_viewer_zoom(value) -> float:
 
 def save_recipe_viewer_progress(recipe_id: str, data: dict = Body(default={}), current_user: dict = Depends(get_current_user)):
     view_mode = str(data.get("viewMode") or data.get("view_mode") or "original")
-    if view_mode not in {"original", "text", "review", "charts"}:
+    if view_mode not in {"original", "text", "review", "charts", "guided"}:
         view_mode = "original"
     source_mode = str(data.get("sourceMode") or data.get("source_mode") or "")
     if source_mode not in {"", "pdf", "images"}:
@@ -878,6 +878,8 @@ def delete_recipe(recipe_id: str, current_user: dict = Depends(get_current_user)
     if not conn.execute("SELECT id FROM recipes WHERE id=?", (recipe_id,)).fetchone():
         conn.close()
         raise HTTPException(status_code=404, detail="Recipe not found")
+    from app.guided.jobs import forget as forget_guides
+    forget_guides(conn, recipe_id)
     conn.execute("DELETE FROM recipe_categories WHERE recipe_id=?", (recipe_id,))
     conn.execute("DELETE FROM recipe_tags       WHERE recipe_id=?", (recipe_id,))
     from app.projects import project_tools_relink

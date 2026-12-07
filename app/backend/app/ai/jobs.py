@@ -35,6 +35,12 @@ def _ai_settings(conn, reveal_secret: bool = False) -> dict:
         defaults.setdefault(key, value)
     if defaults.get("ai_api_key") and not reveal_secret:
         defaults["ai_api_key"] = "••••••••"
+    if not reveal_secret and defaults.get("ai_task_overrides"):
+        task_values = json.loads(defaults["ai_task_overrides"])
+        for task in task_values.values():
+            if task.get("api_key"):
+                task["api_key"] = "••••••••"
+        defaults["ai_task_overrides"] = json.dumps(task_values)
     return defaults
 
 
@@ -82,12 +88,15 @@ def _ai_cleanup_prompt(language: str, cfg: dict) -> str:
 
 def _require_ai_vision_config(cfg: dict) -> tuple[str, str]:
     if cfg.get("ai_provider") == "chatgpt_subscription":
-        model = cfg.get("ai_chatgpt_model", "").strip()
+        from app.ai import endpoints
+        model = endpoints.resolve("scan", cfg)["model"].strip()
         if not model:
             raise HTTPException(status_code=400, detail="Select a ChatGPT model in AI settings")
         return "https://api.openai.com/v1", model
-    base_url = cfg.get("ai_base_url", "").rstrip("/")
-    model = cfg.get("ai_model", "").strip()
+    from app.ai import endpoints
+    selected = endpoints.resolve("scan", cfg)
+    base_url = selected["base_url"]
+    model = selected["model"].strip()
     if not base_url or not model:
         raise HTTPException(status_code=400, detail="AI base URL and model are required")
     return base_url, model
@@ -102,6 +111,11 @@ def _ai_temperature(cfg: dict, key: str, default: float) -> float:
 
 
 async def _call_ai_vision_page_scan(path: Path, page_no: int, page_count: int, language: str, cfg: dict, timeout: int) -> tuple[str, dict, str]:
+    from app.ai import endpoints
+    selected_task = endpoints.resolve("scan", cfg)
+    if cfg.get("ai_provider") == "chatgpt_subscription":
+        cfg = {**cfg, "ai_chatgpt_model": selected_task["model"], "ai_chatgpt_reasoning": selected_task["reasoning"]}
+        timeout = selected_task["timeout"]
     base_url, model = _require_ai_vision_config(cfg)
     prompt = _ai_scan_prompt(language, cfg)
     if cfg.get("ai_provider") == "chatgpt_subscription":
@@ -115,41 +129,23 @@ async def _call_ai_vision_page_scan(path: Path, page_no: int, page_count: int, l
             f"{prompt}\n\nPage {page_no}/{page_count}. Transcribe only this image. Return only the text.",
             timeout, image_url=payload["image_url"]["url"], preparation=time.monotonic() - prepared)
         return _clean_ai_transcription(result["text"]), result["usage"], prompt
-    messages = [{
-        "role": "user",
-        "content": [
-            {
-                "type": "text",
-                "text": (
-                    f"{prompt}\n\n"
-                    f"Page {page_no}/{page_count}. Transcribe only this image. Return only the text."
-                ),
-            },
-            _image_payload_for_path(path),
-        ],
-    }]
-    headers = {"Content-Type": "application/json"}
-    if cfg.get("ai_api_key"):
-        headers["Authorization"] = f"Bearer {cfg['ai_api_key']}"
-    async with httpx.AsyncClient(timeout=timeout) as client:
-        res = await client.post(
-            f"{base_url}/chat/completions",
-            headers=headers,
-            json={
-                "model": model,
-                "messages": messages,
-                "temperature": _ai_temperature(cfg, "ai_scan_temperature", 0.02),
-                "stream": False,
-                "max_tokens": _ai_max_output_tokens(cfg),
-            },
-        )
-        res.raise_for_status()
-        data = res.json()
-    return _clean_ai_transcription(data["choices"][0]["message"]["content"]), data.get("usage") or {}, prompt
+    from app.ai import endpoints
+    selected = endpoints.resolve("scan", cfg)
+    content = [{"type": "text", "text": f"Page {page_no}/{page_count}. Transcribe only this image."}, _image_payload_for_path(path)]
+    result = await asyncio.to_thread(endpoints.Endpoint(selected).ask, prompt, content)
+    return _clean_ai_transcription(result.text), result.usage, prompt
+
 
 
 async def _call_ai_page_cleanup(text: str, page_no: int, page_count: int, language: str, cfg: dict, timeout: int) -> tuple[str, dict, str]:
+    from app.ai import endpoints
+    selected_task = endpoints.resolve("cleanup", cfg)
+    if cfg.get("ai_provider") == "chatgpt_subscription":
+        cfg = {**cfg, "ai_chatgpt_model": selected_task["model"], "ai_chatgpt_reasoning": selected_task["reasoning"]}
+        timeout = selected_task["timeout"]
     base_url, model = _require_ai_vision_config(cfg)
+    if cfg.get("ai_provider") == "chatgpt_subscription":
+        model = selected_task["model"]
     prompt = _ai_cleanup_prompt(language, cfg)
     if cfg.get("ai_provider") == "chatgpt_subscription":
         guard = cfg.get("_subscription_guard")
@@ -160,28 +156,12 @@ async def _call_ai_page_cleanup(text: str, page_no: int, page_count: int, langua
             f"{prompt}\n\nPage {page_no}/{page_count} raw text:\n\n{text}",
             timeout)
         return _clean_ai_transcription(result["text"]), result["usage"], prompt
-    messages = [{
-        "role": "user",
-        "content": f"{prompt}\n\nPage {page_no}/{page_count} raw text:\n\n{text}",
-    }]
-    headers = {"Content-Type": "application/json"}
-    if cfg.get("ai_api_key"):
-        headers["Authorization"] = f"Bearer {cfg['ai_api_key']}"
-    async with httpx.AsyncClient(timeout=timeout) as client:
-        res = await client.post(
-            f"{base_url}/chat/completions",
-            headers=headers,
-            json={
-                "model": model,
-                "messages": messages,
-                "temperature": _ai_temperature(cfg, "ai_cleanup_temperature", 0.05),
-                "stream": False,
-                "max_tokens": _ai_max_output_tokens(cfg),
-            },
-        )
-        res.raise_for_status()
-        data = res.json()
-    return _clean_ai_transcription(data["choices"][0]["message"]["content"]), data.get("usage") or {}, prompt
+    from app.ai import endpoints
+    selected = endpoints.resolve("cleanup", cfg)
+    result = await asyncio.to_thread(endpoints.Endpoint(selected).ask, prompt,
+        [{"type": "text", "text": f"Page {page_no}/{page_count} raw text:\n{text}"}])
+    return _clean_ai_transcription(result.text), result.usage, prompt
+
 
 
 async def _subscription_request(cfg, page_no, stage, model, prompt, timeout, image_url=None, preparation=0):
@@ -738,8 +718,9 @@ def _add_subscription_usage(job_id: str, usage: dict):
 
 def _subscription_config(cfg: dict, language: str) -> str:
     keys = ("ai_provider", "ai_chatgpt_model", "ai_timeout", "ai_max_pages", "ai_prompt_mode",
-            "ai_custom_prompt", "ai_cleanup_enabled", "ai_cleanup_custom_prompt")
-    return json.dumps({"language": language, **{key: cfg.get(key, "") for key in keys},
+            "ai_custom_prompt", "ai_cleanup_enabled", "ai_cleanup_custom_prompt", "ai_endpoint_type")
+    from app.ai import endpoints
+    return json.dumps({"tasks_digest": endpoints.snapshot(), "language": language, **{key: cfg.get(key, "") for key in keys},
                        **transcription_options.options(cfg), "prompt_version": transcription_options.PROMPT_VERSION}, sort_keys=True)
 
 
@@ -1059,7 +1040,9 @@ def get_work_queue(current_user: dict = Depends(get_current_user)):
             job["queue_position"] = None
         ai_jobs.append(job)
     conn.close()
+    from app.guided.jobs import work_queue as guided_work_queue
     return {
+        "guided_jobs": guided_work_queue(current_user),
         "ai_jobs": ai_jobs,
         "imports": {
             "count": len(import_rows),

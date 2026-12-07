@@ -60,6 +60,7 @@ export function AppProvider({ children }) {
   const [colourTheme, setColourTheme] = useState('terracotta');
   const [background, setBackground]   = useState('floral');
   const [language, setLanguage]       = useState('en');
+  useEffect(() => { document.documentElement.lang = language; }, [language]);
   const [currency, setCurrency]       = useState('NOK');
   const [loading, setLoading]         = useState(true);
   const [brandingLoading, setBrandingLoading] = useState(true);

@@ -1,5 +1,7 @@
+import GuidedPanel from '../guided/GuidedPanel';
+import useGuidedStatus from '../guided/useGuidedStatus';
 import React, { useState, useEffect, useLayoutEffect, useRef, useCallback } from 'react';
-import { ArrowLeft, ChevronLeft, ChevronRight, ChevronUp, ChevronDown, ZoomIn, ZoomOut, Maximize2, Pencil, Trash2, Tag, FolderOpen, X, Image as LucideImage, Download, GripVertical, RotateCw, RotateCcw, Scissors, ImagePlus, SlidersHorizontal, FileText, Info, Sparkles, Save, Grid3X3, CheckCircle2, Clock3, Minus, Plus, Wrench } from 'lucide-react';
+import { ListChecks, ArrowLeft, ChevronLeft, ChevronRight, ChevronUp, ChevronDown, ZoomIn, ZoomOut, Maximize2, Pencil, Trash2, Tag, FolderOpen, X, Image as LucideImage, Download, GripVertical, RotateCw, RotateCcw, Scissors, ImagePlus, SlidersHorizontal, FileText, Info, Sparkles, Save, Grid3X3, CheckCircle2, Clock3, Minus, Plus, Wrench } from 'lucide-react';
 import { useApp } from '../utils/AppContext';
 import { fetchRecipe, deleteRecipe, updateRecipe, pdfUrl, imageUrl, fetchPdfPages, convertPdf, convertImagesToPdf, pdfPageUrl, setThumbnail, thumbnailUrl, downloadUrl, rotateImage, deleteRecipeImage, cropImage, addImagesToRecipe, adjustImage, restoreOriginalImage, fetchTextVersion, fetchViewerProgress, saveViewerProgress as saveViewerProgressApi, saveTextVersion, createTextVersionJob, fetchReviewSession, fetchWorkQueue, saveReviewPage, pauseReviewSession, cancelReviewSession, completeReviewSession, createReviewDiagram, createReviewLegend, reviewAssetUrl } from '../utils/api';
 import { clampIndex, createLatestPayloadThrottle, mergeLocalViewerPresentation, normalizeViewerResume, pdfPagesReadyForAnchor, pdfScrollTopForAnchor, readViewerResume, recipeViewAvailability, resolveRecipeSourceMode, resolveViewerResume, viewerResumeKey } from '../utils/viewerResume.mjs';
@@ -78,7 +80,9 @@ export default function RecipeViewer({ recipeId, selectedProjectId, projectBar, 
   }, [viewMode, theme]);
   const [textVersion, setTextVersion] = useState(null);
   const [aiEnabled, setAiEnabled] = useState(false);
-  const { showText: showTextView } = recipeViewAvailability(viewMode, aiEnabled, !!textVersion?.exists);
+  const guidedStatus = useGuidedStatus();
+  const hasGuided = !!(guidedStatus?.enabled || guidedStatus?.has_saved_guides);
+  const { showText: showTextView } = recipeViewAvailability(viewMode, aiEnabled, !!textVersion?.exists, hasGuided);
   const [textLoading, setTextLoading] = useState(false);
   const [reviewSession, setReviewSession] = useState(null);
   const [reviewLoading, setReviewLoading] = useState(false);
@@ -105,6 +109,7 @@ export default function RecipeViewer({ recipeId, selectedProjectId, projectBar, 
   const restoredPdfScrollRef = useRef(false);
   const restoredTextScrollRef = useRef(false);
   const textPanelRef = useRef(null);
+  const guidedSourcePage = useRef(null);
   const pdfPagesRef = useRef(null);
   const lastPdfScrollYRef = useRef(initialState.pdfScrollY || 0);
   const lastPdfAnchorRef = useRef(initialState.pdfAnchor);
@@ -394,7 +399,7 @@ export default function RecipeViewer({ recipeId, selectedProjectId, projectBar, 
         const saved = mergeLocalViewerPresentation(resolveViewerResume(localSaved, serverSaved), localSaved);
         const resume = normalizeViewerResume(saved, initialViewMode);
         // A saved tab or queue link must not reopen a disabled AI view.
-        resume.viewMode = recipeViewAvailability(resume.viewMode, !!text.ai_enabled, !!text.exists).viewMode;
+        resume.viewMode = resume.viewMode === 'guided' ? 'guided' : recipeViewAvailability(resume.viewMode, !!text.ai_enabled, !!text.exists, hasGuided).viewMode;
         setAiEnabled(!!text.ai_enabled);
         setTextVersion(text);
         pendingScrollY.current = resume.scrollY;
@@ -457,10 +462,10 @@ export default function RecipeViewer({ recipeId, selectedProjectId, projectBar, 
   }, [recipeId, viewMode, loading, showTextView]);
 
   useEffect(() => {
-    if (loading) return;
-    const availableMode = recipeViewAvailability(viewMode, aiEnabled, !!textVersion?.exists).viewMode;
+    if (loading || !guidedStatus) return;
+    const availableMode = recipeViewAvailability(viewMode, aiEnabled, !!textVersion?.exists, hasGuided).viewMode;
     if (availableMode !== viewMode) setViewMode(availableMode);
-  }, [loading, aiEnabled, textVersion?.exists, viewMode]);
+  }, [loading, aiEnabled, textVersion?.exists, viewMode, hasGuided, guidedStatus]);
 
   useEffect(() => {
     if (loading || !aiEnabled || viewMode !== 'review') return;
@@ -849,6 +854,15 @@ export default function RecipeViewer({ recipeId, selectedProjectId, projectBar, 
     };
   }, [recipe?.project_status, recipe?.file_type, recipe?.images?.length, mobileImagesVisible, toolOpen]);
 
+  useEffect(() => {
+    if (viewMode !== 'original' || guidedSourcePage.current == null) return;
+    if (sourceMode === 'images') { guidedSourcePage.current = null; return; }
+    const node = pdfPagesRef.current?.querySelector(`[data-page-number="${guidedSourcePage.current}"]`);
+    if (!node) return;
+    const timer = setTimeout(() => { node.scrollIntoView({ block: 'start' }); guidedSourcePage.current = null; }, 200);
+    return () => clearTimeout(timer);
+  }, [viewMode, sourceMode, pdfPages.length]);
+
   const handleDelete = async () => {
     try { await deleteRecipe(recipeId); onDeleted(); }
     catch (e) { alert('Failed to delete recipe.'); }
@@ -868,8 +882,8 @@ export default function RecipeViewer({ recipeId, selectedProjectId, projectBar, 
   );
 
   const readingToolbar = !fullscreen && viewMode !== 'review' ? (
-    <RecipeToolbar recipe={recipe} showText={showTextView}
-      activeView={viewMode === 'text' ? 'text' : sourceMode || 'original'}
+    <RecipeToolbar recipe={recipe} showText={showTextView} showGuided={hasGuided}
+      activeView={['text','guided'].includes(viewMode) ? viewMode : sourceMode || 'original'}
       onSelect={view => {
         const selection = readingViewSelection(view);
         updateViewMode(selection.viewMode);
@@ -881,7 +895,7 @@ export default function RecipeViewer({ recipeId, selectedProjectId, projectBar, 
   ) : null;
 
   return (
-    <div className={`viewer ${viewMode === 'review' ? 'viewer--review-mode' : ''} ${viewMode === 'review' && reviewSession?.exists ? 'viewer--review-active' : ''} ${mobileImageEditing ? 'viewer--mobile-editing' : ''} ${mobileImagesVisible ? 'viewer--mobile-images-visible' : ''} ${mobilePanel ? 'viewer--mobile-panel-open' : ''} ${toolOpen ? 'viewer--tool-open' : ''} ${desktopInfoOpen ? '' : 'viewer--info-collapsed'}`}>
+    <div className={`viewer ${viewMode === 'review' ? 'viewer--review-mode' : ''} ${viewMode === 'review' && reviewSession?.exists ? 'viewer--review-active' : ''} ${mobileImageEditing ? 'viewer--mobile-editing' : ''} ${mobileImagesVisible ? 'viewer--mobile-images-visible' : ''} ${mobilePanel ? 'viewer--mobile-panel-open' : ''} ${toolOpen ? 'viewer--tool-open' : ''} ${desktopInfoOpen && viewMode !== 'guided' ? '' : 'viewer--info-collapsed'}`}>
       {projectBar}
       <div className="viewer-topbar">
         <button className="viewer-back" onClick={onBack}>
@@ -931,7 +945,7 @@ export default function RecipeViewer({ recipeId, selectedProjectId, projectBar, 
         </div>
       </div>
 
-      {showTextView && <div className="viewer-mode-tabs" role="tablist" aria-label={t('recipeViewTabs')}>
+      {(showTextView || hasGuided) && <div className="viewer-mode-tabs" role="tablist" aria-label={t('recipeViewTabs')}>
         <button
           className={`viewer-mode-tab ${viewMode === 'original' ? 'active' : ''}`}
           onClick={() => updateViewMode('original')}
@@ -941,6 +955,7 @@ export default function RecipeViewer({ recipeId, selectedProjectId, projectBar, 
           <LucideImage size={16} />
           <span>{t('originalView')}</span>
         </button>
+        {showTextView && <>
         <button
           className={`viewer-mode-tab ${viewMode === 'text' ? 'active' : ''}`}
           onClick={() => updateViewMode('text')}
@@ -950,6 +965,8 @@ export default function RecipeViewer({ recipeId, selectedProjectId, projectBar, 
           <FileText size={16} />
           <span>{t('textVersion')}</span>
         </button>
+        </>}
+        {hasGuided && <button className={`viewer-mode-tab ${viewMode === 'guided' ? 'active' : ''}`} role="tab" aria-selected={viewMode === 'guided'} onClick={() => updateViewMode('guided')}><ListChecks size={16} /><span>{t('guidedTab')}</span></button>}
         {aiEnabled && <button
           className={`viewer-mode-tab viewer-mode-tab--review ${viewMode === 'review' ? 'active' : ''}`}
           onClick={() => updateViewMode('review')}
@@ -982,7 +999,7 @@ export default function RecipeViewer({ recipeId, selectedProjectId, projectBar, 
 
       <div className="viewer-body">
         <div className="viewer-content">
-          {viewMode === 'text' ? (
+          {viewMode === 'guided' ? (<GuidedPanel readingToolbar={readingToolbar} recipeId={recipeId} recipe={recipe} onSourcePage={page => { guidedSourcePage.current = page; setImageIndex(Math.max(0, page - 1)); updateViewMode('original'); }} />) : viewMode === 'text' ? (
             <TextVersionPanel
               t={t}
               recipeId={recipeId}
@@ -1047,7 +1064,7 @@ export default function RecipeViewer({ recipeId, selectedProjectId, projectBar, 
                 {pdfPages.length > 0 ? (
                   // Render each page as an annotatable image
                   pdfPages.map((page, i) => (
-                    <div key={page} className="pdf-page-block">
+                    <div key={page} data-page-number={i + 1} className="pdf-page-block">
                       <div className="pdf-page-number">
                         {t('pdfPage')} {i + 1}
                         <button

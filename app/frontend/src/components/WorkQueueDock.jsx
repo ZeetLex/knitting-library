@@ -1,3 +1,4 @@
+import { GuidedQueue } from '../guided/AITaskSettings';
 import React, { useState } from 'react';
 import { Bot, CheckCircle2, Clock3, FileText, Loader2, PauseCircle, PlayCircle, X, XCircle } from 'lucide-react';
 import { useApp } from '../utils/AppContext';
@@ -79,8 +80,9 @@ export default function WorkQueueDock({
     finally { setApproving(null); }
   };
   const jobs = queue?.ai_jobs || [];
+  const guidedJobs = queue?.guided_jobs || [];
   const imports = queue?.imports || { count: 0, items: [] };
-  const hasWork = jobs.length > 0 || imports.count > 0;
+  const hasWork = jobs.length > 0 || guidedJobs.length > 0 || imports.count > 0;
 
   if (!hasWork) return null;
 
@@ -88,7 +90,7 @@ export default function WorkQueueDock({
     <section className={`work-queue work-queue--${variant}`} aria-label={t('workQueueTitle') || 'Work queue'}>
       <div className="work-queue-head">
         <span>{t('workQueueTitle') || 'Work queue'}</span>
-        <strong>{jobs.length + (imports.count ? 1 : 0)}</strong>
+        <strong>{jobs.length + guidedJobs.length + (imports.count ? 1 : 0)}</strong>
       </div>
       {approvalError && <p className="status-error" role="alert">{approvalError}</p>}
 
@@ -104,6 +106,7 @@ export default function WorkQueueDock({
         </button>
       )}
 
+      <GuidedQueue jobs={guidedJobs} onOpenRecipe={onOpenRecipe} />
       {jobs.map(job => {
         const complete = ['finished', 'failed', 'cancelled', 'ready_to_review'].includes(job.status);
         const waiting = ['awaiting_approval', 'blocked_auth', 'blocked_usage', 'interrupted'].includes(job.status);
