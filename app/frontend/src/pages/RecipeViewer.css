@@ -20,21 +20,19 @@
 }
 
 /* ── Top Bar ────────────────────────────────────────────────────────────────── */
-.viewer-topbar {
-  display: flex;
+.viewer-header {
+  display: grid;
+  grid-template-columns: minmax(max-content, 1fr) minmax(0, max-content) minmax(max-content, 1fr);
   align-items: center;
-  justify-content: space-between;
-  padding: 8px 12px;
+  gap: 12px;
+  padding: 8px 24px;
   border-bottom: 1px solid var(--border);
   background: var(--card-bg);
   flex-shrink: 0;
-  /* Prevent anything in the topbar from causing overflow */
-  overflow: hidden;
-  gap: 8px;
 }
 
-@media (min-width: 641px) {
-  .viewer-topbar { padding: 12px 24px; }
+.viewer-header > .viewer-back {
+  justify-self: start;
 }
 
 .viewer-back {
@@ -59,49 +57,10 @@
 .viewer-back:hover { color: var(--terracotta); background: rgba(196,113,74,0.06); }
 
 .viewer-actions {
+  grid-column: 3;
+  justify-self: end;
   display: flex;
   gap: 6px;
-  flex-shrink: 0;
-}
-
-.viewer-topbar-right {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-width: 0;
-  flex-shrink: 0;
-}
-
-.recipe-started-badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  max-width: min(36vw, 260px);
-  padding: 7px 10px;
-  border: 1px solid rgba(82, 143, 92, 0.26);
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--card-bg) 78%, #dff1df 22%);
-  color: #2f6d3c;
-  font-size: 12px;
-  font-weight: 700;
-  line-height: 1;
-  white-space: nowrap;
-  box-shadow: 0 6px 18px rgba(47, 109, 60, 0.08);
-}
-
-.recipe-started-badge svg {
-  flex: 0 0 auto;
-}
-
-.recipe-started-badge-main,
-.recipe-started-badge-date {
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.recipe-started-badge-date {
-  color: color-mix(in srgb, #2f6d3c 76%, var(--text-secondary));
-  font-weight: 600;
 }
 
 .viewer-action-btn {
@@ -126,11 +85,9 @@ a.viewer-action-btn { text-decoration: none; }
 /* ── View mode tabs ─────────────────────────────────────────────────────────── */
 .viewer-mode-tabs {
   display: flex;
+  flex-wrap: wrap;
   justify-content: center;
   gap: 8px;
-  padding: 8px 12px;
-  background: var(--card-bg);
-  border-bottom: 1px solid var(--border);
 }
 
 .viewer-mode-tab {
@@ -153,6 +110,12 @@ a.viewer-action-btn { text-decoration: none; }
   border-color: var(--terracotta);
   color: var(--terracotta);
   background: rgba(196,113,74,0.1);
+}
+
+@media (min-width: 900px) and (max-width: 1100px) {
+  .viewer-header { gap: 8px; padding-inline: 12px; }
+  .viewer-mode-tabs { gap: 4px; }
+  .viewer-mode-tab { padding-inline: 6px; }
 }
 
 .viewer-source-tabs {
@@ -185,11 +148,6 @@ a.viewer-action-btn { text-decoration: none; }
 }
 
 @media (max-width: 480px) {
-  .viewer-mode-tabs { padding: 7px 10px; }
-  .viewer-mode-tab {
-    flex: 1;
-    padding: 0 8px;
-  }
   .viewer-source-tabs button { flex: 1; justify-content: center; }
 }
 
@@ -2481,29 +2439,7 @@ a.viewer-action-btn { text-decoration: none; }
     --mobile-recipe-viewer-height: calc(100dvh - var(--app-mobile-nav-space, 0px) - 88px);
   }
 
-  .viewer-topbar { display: none; }
-
-  .viewer--review-active .viewer-mode-tabs {
-    display: none;
-  }
-
-  .viewer-mode-tabs {
-    justify-content: stretch;
-    gap: 8px;
-    padding: calc(8px + env(safe-area-inset-top, 0px)) 12px 8px;
-    position: relative;
-    z-index: 126;
-  }
-
-  .viewer-mode-tab {
-    min-width: 0;
-    min-height: 42px;
-    border-radius: 14px;
-  }
-
-  .viewer-mode-tab--review {
-    display: none;
-  }
+  .viewer-header { display: none; }
 
 .viewer-body {
     height: var(--mobile-recipe-viewer-height);
@@ -3270,7 +3206,7 @@ a.viewer-action-btn { text-decoration: none; }
 /* Mobile reading chrome has one viewport budget; nested readers fill it. */
 @media (max-width: 899px) {
   .viewer { padding: var(--safe-top) var(--safe-right) 0 var(--safe-left); }
-  .viewer .viewer-mode-tabs, .viewer .viewer-source-tabs,
+  .viewer .viewer-source-tabs,
   .viewer .pdf-container:not(.pdf-fullscreen) > .pdf-controls { display: none; }
   .viewer-body { height: auto; flex: 1; padding-bottom: var(--app-mobile-nav-space, 0px); }
   .viewer-content, .image-viewer, .image-viewer-main { height: 100%; flex: 1 1 auto; min-height: 0; }

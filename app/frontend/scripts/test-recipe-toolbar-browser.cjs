@@ -73,6 +73,13 @@ const assert = require('node:assert/strict');
   assert(geometry.reader.y>=59,'top safe area '+width);
   assert(geometry.reader.bottom<= (width>768?430:844),'bottom clipping '+width);
   if(width<900) await assertRecipeNav();
+  else {
+   const tabs=await page.locator('.viewer-mode-tabs').boundingBox();
+   const actions=await page.locator('.viewer-actions').boundingBox();
+   assert(tabs.x+tabs.width<=actions.x,'recipe actions sit to the right of the view tabs');
+   assert(Math.abs(tabs.y+tabs.height/2-actions.y-actions.height/2)<1,'recipe actions share the view tab row');
+   assert.equal(await page.locator('.viewer-actions .viewer-action-btn:visible').count(),5);
+  }
   console.log('geometry',JSON.stringify(geometry));
  }
  await page.setViewportSize({width:390,height:844});

@@ -3,7 +3,7 @@ import { AppProvider, useApp } from './utils/AppContext';
 import LoginPage from './pages/LoginPage';
 import SetupPage from './pages/SetupPage';
 import HomePage from './pages/HomePage';
-import ProjectsPage, { RecipeProjectBar } from './pages/ProjectsPage';
+import ProjectsPage from './pages/ProjectsPage';
 import Library from './pages/Library';
 import RecipeViewer from './pages/RecipeViewer';
 import YarnLibrary from './pages/YarnLibrary';
@@ -49,7 +49,6 @@ function AppInner() {
   const [projectId, setProjectId] = useState(null);
   const [returnProjectId, setReturnProjectId] = useState(null);
   const [returnView, setReturnView] = useState('recipes');
-  const [newProjectRecipeId, setNewProjectRecipeId] = useState(null);
   const [projectOrigin, setProjectOrigin] = useState(() => {
     try { return sessionStorage.getItem('knitting_project_origin') || 'projects'; } catch { return 'projects'; }
   });
@@ -212,7 +211,6 @@ function AppInner() {
   };
 
   const selectProject = (id) => {
-    if (id !== 'new') setNewProjectRecipeId(null);
     setProjectId(id); setActiveView('projects'); setViewingRecipeId(null);
     persistAppLocation({ activeView: 'projects', projectId: id });
   };
@@ -437,14 +435,10 @@ function AppInner() {
         )}
 
         {/* ── Recipes ── */}
-        {activeView === 'projects' && <ProjectsPage projectId={projectId} initialRecipeId={newProjectRecipeId} backLabel={projectOrigin === 'home' ? t('navHome') : t('projectsTitle')} onSelect={id => { if (!id && projectOrigin === 'home') navigateApp('home'); else selectProject(id); }} onOpenRecipe={(p, fromList = false) => openRecipe(p.recipe.id, 'original', p, { view: 'projects', projectId: fromList ? null : p.id })} />}
+        {activeView === 'projects' && <ProjectsPage projectId={projectId} backLabel={projectOrigin === 'home' ? t('navHome') : t('projectsTitle')} onSelect={id => { if (!id && projectOrigin === 'home') navigateApp('home'); else selectProject(id); }} onOpenRecipe={(p, fromList = false) => openRecipe(p.recipe.id, 'original', p, { view: 'projects', projectId: fromList ? null : p.id })} />}
         {activeView === 'recipes' && (
           viewingRecipeId ? (
             <RecipeViewer
-              projectBar={<RecipeProjectBar recipeId={viewingRecipeId} projectId={projectId}
-              onSelect={id => { setProjectId(id); persistAppLocation({ activeView: 'recipes', recipeId: viewingRecipeId, projectId: id, returnView, returnProjectId }); }}
-              onDetails={() => selectProject(projectId)}
-              onNew={() => { setNewProjectRecipeId(viewingRecipeId); selectProject('new'); }} />}
               selectedProjectId={projectId}
               recipeId={viewingRecipeId}
               backLabel={returnView === 'projects' ? t('projectsTitle') : returnView === 'home' ? t('navHome') : t('backToLibrary')}

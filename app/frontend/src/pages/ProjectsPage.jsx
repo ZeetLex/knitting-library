@@ -48,9 +48,9 @@ export function ProjectCard({ project, onOpen, onOpenRecipe }) {
   </article>;
 }
 
-function ProjectEditor({ project, onSaved, onBack, onOpenRecipe, initialRecipeId, onDeleted }) {
+function ProjectEditor({ project, onSaved, onBack, onOpenRecipe, onDeleted }) {
   const { t } = useApp();
-  const [draft, setDraft] = useState(() => ({ name: '', size: '', designer: '', needle_sizes: '', notes: '', tags: [], yarns: [], recipe_id: initialRecipeId || null, started_at: new Date().toISOString(), finished_at: null, ...project }));
+  const [draft, setDraft] = useState(() => ({ name: '', size: '', designer: '', needle_sizes: '', notes: '', tags: [], yarns: [], recipe_id: null, started_at: new Date().toISOString(), finished_at: null, ...project }));
   const [tagsText, setTagsText] = useState(draft.tags.join(', '));
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -105,7 +105,7 @@ function ProjectEditor({ project, onSaved, onBack, onOpenRecipe, initialRecipeId
   </section>;
 }
 
-export default function ProjectsPage({ projectId, onSelect, onOpenRecipe, initialRecipeId, backLabel }) {
+export default function ProjectsPage({ projectId, onSelect, onOpenRecipe, backLabel }) {
   const { t, user } = useApp();
   const [editing, setEditing] = useState(false);
   useEffect(() => setEditing(false), [projectId]);
@@ -136,7 +136,7 @@ export default function ProjectsPage({ projectId, onSelect, onOpenRecipe, initia
   const saved = project => { setProjects(items => [project, ...items.filter(item => item.id !== project.id)]); setEditing(false); onSelect(project.id); };
   return <div className="projects-page">
     {projectId ? loading ? <p role="status">{t('loading')}</p> : projectId === 'new' || selected ?
-      projectId === 'new' || editing ? <ProjectEditor key={projectId} project={selected} initialRecipeId={initialRecipeId}
+      projectId === 'new' || editing ? <ProjectEditor key={projectId} project={selected}
         onBack={selected ? () => setEditing(false) : backToList} onDeleted={backToList} onOpenRecipe={onOpenRecipe} onSaved={saved} /> :
       <ProjectWorkspace key={selected.id} project={selected} elapsed={elapsed(selected, t)} onBack={backToList} backLabel={backLabel}
         onEdit={() => setEditing(true)} onOpenRecipe={onOpenRecipe} onCopied={saved} onDeleted={backToList}
@@ -181,12 +181,4 @@ export default function ProjectsPage({ projectId, onSelect, onOpenRecipe, initia
       {loading ? <p role="status">{t('loading')}</p> : !visible.length && !error ? <div className="projects-empty"><FolderOpen size={40} /><h2>{t('projectEmpty')}</h2><p>{t('projectEmptyHint')}</p><button onClick={() => onSelect('new')}>{t('projectNew')}</button></div> : <div className={`projects-grid projects-grid--${cardSize}`}>{visible.map(p => <ProjectCard key={p.id} project={p} onOpen={open} onOpenRecipe={project => onOpenRecipe(project, true)} />)}</div>}
     </>}
   </div>;
-}
-
-export function RecipeProjectBar({ recipeId, projectId, onSelect, onDetails, onNew }) {
-  const { t } = useApp();
-  const [projects, setProjects] = useState([]);
-  const [error, setError] = useState('');
-  useEffect(() => { let cancelled = false; fetchProjects().then(data => { if (!cancelled) setProjects(data.projects.filter(p => p.recipe_id === recipeId && !p.archived_at)); }).catch(e => { if (!cancelled) setError(e.message); }); return () => { cancelled = true; }; }, [recipeId, projectId]);
-  return <div className="recipe-project-bar"><label><span className="recipe-project-label">{t('projectDetails')}</span><select value={projectId || ''} onChange={e => onSelect(e.target.value || null)}><option value="">{t('projectChooseProject')}</option>{projects.map(p => <option key={p.id} value={p.id}>{p.username} · {p.name} · {t(p.finished_at ? 'projectFinished' : 'projectActive')} · {localInput(p.started_at).replace('T', ' ')}</option>)}</select></label>{projectId && <button onClick={onDetails}>{t('projectOpen')}</button>}<button onClick={onNew} title={t('projectNew')} aria-label={t('projectNew')}><Plus size={16} /><span className="recipe-project-new-label">{t('projectNew')}</span></button>{error && <p role="alert">{error}</p>}</div>;
 }

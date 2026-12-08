@@ -1,6 +1,7 @@
 // Runs real CRUD against a disposable local instance. Never point this at user data.
 const { chromium } = require('playwright');
 const assert = require('node:assert/strict');
+const { randomBytes } = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
 const base = process.env.PROJECTS_QA_URL || 'http://127.0.0.1:5096';
@@ -19,12 +20,11 @@ let browser, page;
     const r = await fetch('/api' + url, { method, headers: {'Content-Type':'application/json', ...(csrf ? {'X-CSRF-Token':decodeURIComponent(csrf)} : {})}, ...(body ? {body:JSON.stringify(body)} : {}) });
     const data = await r.json(); if(!r.ok) throw Error(r.status+': '+JSON.stringify(data)); return data;
   }, {url,method,body});
-  const account = {username:'projects-qa',password:'DisposableProjectsQA-5088!'};
   const setup = await api('/setup/status');
-  await api(setup.setup_required ? '/setup/admin' : '/auth/login','POST',account);
+  assert.equal(setup.setup_required,true,'Start this test with a fresh disposable database');
+  const account = {username:'projects-qa',password:`QA!${randomBytes(24).toString('hex')}`};
+  await api('/setup/admin','POST',account);
   await api('/auth/settings','PUT',{theme:'light',language:'en',currency:'NOK',colour_theme:'terracotta',background:'floral'});
-  for(const p of (await api('/projects')).projects) await api('/projects/'+p.id,'DELETE');
-  for(const r of (await api('/recipes?search=Qa%20pattern')).recipes) if(r.title.startsWith('Qa pattern')) await api('/recipes/'+r.id,'DELETE');
   const project = await api('/projects','POST',{name:'Cloud Sweater NORSK',size:'M',designer:'PetiteKnit',needle_sizes:'4.0 mm and 4.5 mm',yarns:[{name:'Sandnes Garn – Peer Gynt',colour:'Natural'}],tags:['Sweater','Adult'],short_note:'Working on the back. Everything is going to plan.',notes:'Full project notes.',progress_percent:55});
   const open = async id => {
     await api('/auth/navigation-progress','PUT',{activeView:'projects',projectId:id});
@@ -128,9 +128,9 @@ let browser, page;
   await page.waitForFunction(()=>document.querySelector('.kt-panel--embedded .kt-counter-number')?.textContent==='49');
   await page.getByRole('tab',{name:'Project details',exact:true}).click();
   await page.locator('.project-recipe-preview').click();
-  await page.locator('.recipe-project-bar').waitFor();
+  await page.locator('.viewer-header').waitFor();
   assert.equal(await page.locator('.kt-panel--project-workspace').count(),0,'Recipe tools do not use project presentation');
-  assert(await page.locator('.viewer-header .recipe-project-bar').isVisible());
+  assert.equal(await page.locator('.recipe-project-bar').count(),0);
   assert((await page.locator('.viewer-header').boundingBox()).height<=80);
   await page.locator('.viewer-actions button').nth(1).click();
   const recipeTools=page.locator('.kt-panel--open:not(.kt-panel--embedded)');
@@ -197,8 +197,8 @@ let browser, page;
       await attachedCard.waitFor();
       await attachedCard.click();
       await chooser.getByRole('button',{name:'Open recipe',exact:true}).click();
-      await page.locator('.recipe-project-bar select').waitFor();
-      assert.equal(await page.locator('.recipe-project-bar select').inputValue(),project.id);
+      await page.locator('.viewer').waitFor();
+      assert.equal(await page.locator('.recipe-project-bar').count(),0);
       await page.locator(width>=900?'.viewer-back':'.mobile-nav-back').click();
       await attachedCard.waitFor();
     }
@@ -248,8 +248,8 @@ let browser, page;
       assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
     }
   }
-  const reader={username:'projects-qa-reader',password:'DisposableProjectsReader-5088!'};
-  if(!(await api('/admin/users')).some(u=>u.username===reader.username)) await api('/admin/users','POST',reader);
+  const reader={username:'projects-qa-reader',password:`QA!${randomBytes(24).toString('hex')}`};
+  await api('/admin/users','POST',reader);
   await api('/auth/logout','POST');
   await api('/auth/login','POST',reader);
   await open(project.id);
