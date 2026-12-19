@@ -1,6 +1,7 @@
 """Recipe file, image, PDF, thumbnail, and text-version handlers."""
 from app.core.foundation import *
 from app.auth.service import get_current_user, require_admin, _verify_token_param
+from app.core.paths import resolve_direct_child
 import threading
 import hmac
 import functools
@@ -62,14 +63,16 @@ def _source_image_names(recipe_dir: Path, image_order_json: str = "") -> list[st
 def _discover_pdf_pages(recipe_dir: Path) -> list[Path]:
     """Return only page artifacts bound to the current PDF identity."""
     with IMAGE_PDF_CONVERSION_LOCK:
-        isolated_dir = recipe_dir / PDF_PAGES_DIR
-        if isolated_dir.is_dir():
-            if not _pdf_page_dir_matches_pdf(recipe_dir, isolated_dir):
-                return []
-            return sorted(isolated_dir.glob("page-*.jpg"))
-        if not _pdf_page_dir_matches_pdf(recipe_dir, recipe_dir):
+        isolated_dir = resolve_direct_child(recipe_dir, PDF_PAGES_DIR)
+        if isolated_dir is None:
             return []
-        return sorted(recipe_dir.glob("page-*.jpg"))
+        pages_dir = isolated_dir if isolated_dir.is_dir() else recipe_dir
+        if not _pdf_page_dir_matches_pdf(recipe_dir, pages_dir):
+            return []
+        return sorted(
+            page for page in pages_dir.glob("page-*.jpg")
+            if resolve_direct_child(pages_dir, page.name) is not None and page.is_file()
+        )
 
 
 def _normalise_pdf_page(path: Path):
@@ -158,9 +161,9 @@ def _pdf_identity(pdf_path: Path) -> dict:
 
 
 def _pdf_page_dir_matches_pdf(recipe_dir: Path, pages_dir: Path) -> bool:
-    manifest = pages_dir / PDF_PAGES_MANIFEST
-    pdf_path = recipe_dir / "recipe.pdf"
-    if not manifest.is_file() or not pdf_path.is_file():
+    manifest = resolve_direct_child(pages_dir, PDF_PAGES_MANIFEST)
+    pdf_path = resolve_direct_child(recipe_dir, "recipe.pdf")
+    if manifest is None or pdf_path is None or not manifest.is_file() or not pdf_path.is_file():
         return False
     try:
         expected = json.loads(manifest.read_text(encoding="utf-8"))
@@ -450,10 +453,17 @@ def _ensure_image_recipe(recipe_id: str, conn) -> sqlite3.Row:
 
 
 
+def _recipe_file_directory(recipe_id: str) -> Path:
+    directory = resolve_direct_child(DATA_DIR, recipe_id)
+    if directory is None:
+        raise HTTPException(status_code=404, detail="Recipe not found")
+    return directory
+
+
 def get_thumbnail(recipe_id: str, request: Request, token: Optional[str] = None):
     _verify_token_param(request, token)
-    thumb = DATA_DIR / recipe_id / "thumbnail.jpg"
-    if thumb.exists():
+    thumb = resolve_direct_child(_recipe_file_directory(recipe_id), "thumbnail.jpg")
+    if thumb is not None and thumb.is_file():
         # no-cache: browser must revalidate with the server before using a
         # cached copy. FileResponse already sends ETag/Last-Modified, so if
         # the file hasn't changed the browser gets a fast 304 Not Modified.
@@ -490,28 +500,30 @@ def _pdf_snapshot_response(pdf_path: Path, media_type: str, headers: Optional[di
 
 def get_pdf(recipe_id: str, request: Request, token: Optional[str] = None):
     _verify_token_param(request, token)
-    pdf = DATA_DIR / recipe_id / "recipe.pdf"
+    pdf = resolve_direct_child(_recipe_file_directory(recipe_id), "recipe.pdf")
+    if pdf is None:
+        raise HTTPException(status_code=404, detail="PDF not found")
     return _pdf_snapshot_response(pdf, media_type="application/pdf")
 
 
 def get_image(recipe_id: str, filename: str, request: Request, token: Optional[str] = None):
     _verify_token_param(request, token)
-    safe = Path(filename).name          # strip any path traversal attempt
-    path = DATA_DIR / recipe_id / safe
-    if path.exists():
+    path = resolve_direct_child(_recipe_file_directory(recipe_id), filename)
+    if path is not None and path.suffix.lower() in IMAGE_EXTS and path.is_file():
         return FileResponse(str(path))
     raise HTTPException(status_code=404, detail="Image not found")
 
 
 def get_pdf_pages(recipe_id: str, current_user: dict = Depends(get_current_user)):
-    pages = _discover_pdf_pages(DATA_DIR / recipe_id)
+    pages = _discover_pdf_pages(_recipe_file_directory(recipe_id))
     return {"pages": [p.name for p in pages]}
 
 
 def convert_pdf(recipe_id: str, current_user: dict = Depends(get_current_user)):
     """Manually trigger PDF-to-pages conversion (for recipes uploaded before this feature)."""
-    recipe_dir = DATA_DIR / recipe_id
-    if not (recipe_dir / "recipe.pdf").exists():
+    recipe_dir = _recipe_file_directory(recipe_id)
+    pdf = resolve_direct_child(recipe_dir, "recipe.pdf")
+    if pdf is None or not pdf.is_file():
         raise HTTPException(status_code=404, detail="No PDF found for this recipe")
     _convert_pdf_to_pages(recipe_dir)
     pages = _discover_pdf_pages(recipe_dir)
@@ -610,23 +622,22 @@ def finalize_recipe_upload(recipe_id: str, background_tasks: BackgroundTasks, cu
 
 
 def _read_pdf_page_bytes(recipe_dir: Path, filename: str) -> Optional[bytes]:
-    safe = Path(filename).name
-    if not (safe.startswith("page-") and safe.endswith(".jpg")):
+    if not (filename.startswith("page-") and filename.endswith(".jpg")):
         return None
     with IMAGE_PDF_CONVERSION_LOCK:
-        pages_dir = recipe_dir / PDF_PAGES_DIR
-        if pages_dir.is_dir():
-            if not _pdf_page_dir_matches_pdf(recipe_dir, pages_dir):
-                return None
-            path = pages_dir / safe
-        else:
-            path = recipe_dir / safe
-        return path.read_bytes() if path.is_file() else None
+        isolated_dir = resolve_direct_child(recipe_dir, PDF_PAGES_DIR)
+        if isolated_dir is None:
+            return None
+        pages_dir = isolated_dir if isolated_dir.is_dir() else recipe_dir
+        if pages_dir == isolated_dir and not _pdf_page_dir_matches_pdf(recipe_dir, pages_dir):
+            return None
+        path = resolve_direct_child(pages_dir, filename)
+        return path.read_bytes() if path is not None and path.is_file() else None
 
 
 def get_pdf_page_image(recipe_id: str, filename: str, request: Request, token: Optional[str] = None):
     _verify_token_param(request, token)
-    page_data = _read_pdf_page_bytes(DATA_DIR / recipe_id, filename)
+    page_data = _read_pdf_page_bytes(_recipe_file_directory(recipe_id), filename)
     if page_data is not None:
         return Response(content=page_data, media_type="image/jpeg")
     raise HTTPException(status_code=404, detail="Page not found")
@@ -1095,9 +1106,9 @@ def download_recipe(recipe_id: str, request: Request, token: Optional[str] = Non
     # Build a safe filename (strip special characters)
     safe_title = re.sub(r"[^\w\s-]", "", title).strip().replace(" ", "_") or "recipe"
 
-    recipe_dir = DATA_DIR / recipe_id
-    pdf_path = recipe_dir / "recipe.pdf"
-    if pdf_path.is_file():
+    recipe_dir = _recipe_file_directory(recipe_id)
+    pdf_path = resolve_direct_child(recipe_dir, "recipe.pdf")
+    if pdf_path is not None and pdf_path.is_file():
         return _pdf_snapshot_response(
             pdf_path,
             media_type="application/pdf",
@@ -1109,7 +1120,7 @@ def download_recipe(recipe_id: str, request: Request, token: Optional[str] = Non
         # (e.g. .JPG, .PNG from cameras/scanners) are found on Linux where
         # glob() is case-sensitive.
         image_names = _source_image_names(recipe_dir)
-        images = [recipe_dir / name for name in image_names]
+        images = [path for name in image_names if (path := resolve_direct_child(recipe_dir, name)) is not None]
         if not images:
             raise HTTPException(status_code=404, detail="No images found")
         buf = io.BytesIO()

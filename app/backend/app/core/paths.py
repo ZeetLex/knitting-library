@@ -22,6 +22,34 @@ DB_PATH = DATA_ROOT / "recipes.db"
 BRANDING_DIR = DATA_ROOT / "branding"
 
 
+def resolve_within(directory: Path, relative_path: str | Path) -> Path | None:
+    """Resolve a relative path to a strict descendant of a trusted directory."""
+    relative = Path(relative_path)
+    if relative.anchor or ".." in relative.parts:
+        return None
+    try:
+        base = directory.resolve()
+        candidate = (base / relative).resolve()
+    except (OSError, RuntimeError, ValueError):
+        return None
+    if candidate == base or not candidate.is_relative_to(base):
+        return None
+    return candidate
+
+
+def resolve_direct_child(directory: Path, name: str) -> Path | None:
+    """Resolve one storage name, rejecting aliases to other entries."""
+    if not name or name.endswith((".", " ")) or any(char in name for char in "/\\:"):
+        return None
+    try:
+        child = directory.resolve() / name
+        if child.resolve() == child:
+            return child
+    except (OSError, RuntimeError, ValueError):
+        return None
+    return None
+
+
 def ensure_data_directories() -> None:
     for directory in (DATA_DIR, YARN_DIR):
         try:

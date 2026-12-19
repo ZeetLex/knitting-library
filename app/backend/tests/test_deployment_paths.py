@@ -24,6 +24,21 @@ class DeploymentPathTests(unittest.TestCase):
     def assert_success(self, result):
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
+    def test_asset_paths_require_a_child_of_the_expected_directory(self):
+        from app.core.paths import resolve_direct_child, resolve_within
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            recipe = root / 'mønster-2'
+            recipe.mkdir()
+            self.assertEqual(resolve_direct_child(root, recipe.name), recipe)
+            self.assertIsNone(resolve_direct_child(root, '.'))
+            self.assertIsNone(resolve_direct_child(root, 'nested/pattern.png'))
+            self.assertIsNone(resolve_direct_child(root, str(recipe)))
+            self.assertIsNone(resolve_within(recipe, Path()))
+            self.assertIsNone(resolve_within(recipe, root / 'other' / 'photo.jpg'))
+            self.assertEqual(resolve_within(recipe, 'nested/photo.jpg'), recipe / 'nested' / 'photo.jpg')
+
     def test_defaults_and_blank_values_have_no_import_side_effects(self):
         script = """
             import json
@@ -110,6 +125,7 @@ class DeploymentPathTests(unittest.TestCase):
             (static_dir / 'index.html').write_text('<html>custom frontend</html>', encoding='utf-8')
             result = self.run_backend("""
                 import io
+                import logging
                 import zipfile
                 from PIL import Image
                 from fastapi.testclient import TestClient
@@ -135,7 +151,29 @@ class DeploymentPathTests(unittest.TestCase):
                     files=[('files', ('pattern.png', image_bytes, 'image/png'))])
                 assert response.status_code == 200, response.text
                 recipe_id = response.json()['id']
-                assert (paths.DATA_DIR / recipe_id / 'pattern.png').read_bytes() == image_bytes
+                recipe_dir = paths.DATA_DIR / recipe_id
+                assert (recipe_dir / 'pattern.png').read_bytes() == image_bytes
+                image_url = f'/api/recipes/{recipe_id}/images/pattern.png'
+                assert client.get(image_url).content == image_bytes
+                assert TestClient(app).get(image_url, params={'token': token}).content == image_bytes
+                assert client.get(f'/api/recipes/{recipe_id}/thumbnail').status_code == 200
+
+                log_output = io.StringIO()
+                access_log = logging.getLogger('uvicorn.access')
+                access_log.setLevel(logging.INFO)
+                access_log.addHandler(logging.StreamHandler(log_output))
+                access_log.info('%s %s %s HTTP/%s %d', 'local', 'GET', f'{image_url}?token={token}', '1.1', 200)
+                assert f'{image_url}?[REDACTED]' in log_output.getvalue()
+                assert token not in log_output.getvalue()
+
+                image_jpeg = io.BytesIO()
+                Image.new('RGB', (80, 100), 'blue').save(image_jpeg, format='JPEG')
+                jpeg_bytes = image_jpeg.getvalue()
+                review_dir = recipe_dir / 'review_assets' / 'session-1'
+                review_dir.mkdir(parents=True)
+                (review_dir / 'chart.jpg').write_bytes(jpeg_bytes)
+                review_url = f'/api/recipes/{recipe_id}/review-assets/review_assets/session-1/chart.jpg'
+                assert client.get(review_url).content == jpeg_bytes
 
                 response = client.post('/api/yarns', data={'name': 'Test wool'},
                     files={'image': ('wool.png', image_bytes, 'image/png')})
@@ -143,6 +181,12 @@ class DeploymentPathTests(unittest.TestCase):
                 yarn_id = response.json()['id']
                 assert (paths.YARN_DIR / yarn_id / 'yarn.png').read_bytes() == image_bytes
                 assert client.get(f'/api/yarns/{yarn_id}/image').content == image_bytes
+                response = client.post(f'/api/yarns/{yarn_id}/colours', json={'name': 'Blue'})
+                assert response.status_code == 200, response.text
+                colour_image = f"/api/yarns/{yarn_id}/colours/{response.json()['id']}/image"
+                response = client.post(colour_image, files={'file': ('blue.png', image_bytes, 'image/png')})
+                assert response.status_code == 200, response.text
+                assert client.get(colour_image).content == image_bytes
 
                 response = client.post('/api/admin/branding/icon',
                     files={'icon': ('icon.png', image_bytes, 'image/png')})
@@ -160,6 +204,16 @@ class DeploymentPathTests(unittest.TestCase):
                     names = [name.replace(chr(92), '/') for name in archive.namelist()]
                     assert f'recipes/{recipe_id}/pattern.png' in names
                     assert f'yarns/{yarn_id}/yarn.png' in names
+
+                member_credentials = {'username': 'member', 'password': 'member-password-123'}
+                response = client.post('/api/admin/users', json=member_credentials)
+                assert response.status_code == 200, response.text
+                member = TestClient(app)
+                assert member.get('/api/export').status_code == 401
+                response = member.post('/api/auth/login', json=member_credentials)
+                assert response.status_code == 200, response.text
+                assert member.get('/api/export').status_code == 403
+                assert member.get(review_url).content == jpeg_bytes
 
                 foundation._auth_log.info('custom-path-test')
                 (paths.LOG_DIR / 'uvicorn.log').write_text('custom-server-output\\n', encoding='utf-8')

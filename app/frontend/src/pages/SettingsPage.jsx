@@ -36,8 +36,8 @@ export default function SettingsPage({ onBack }) {
   const navItems = [
     { id: 'appearance', icon: <Sun size={18} />,        label: t('appearance'), sub: t('settingsAppearanceSub') },
     { id: 'account',    icon: <Lock size={18} />,       label: t('account'), sub: t('settingsAccountSub') },
-    { id: 'data',       icon: <Download size={18} />,   label: t('dataSection'), sub: t('settingsDataSub') },
     ...(user?.is_admin ? [
+      { id: 'data',          icon: <Download size={18} />,   label: t('dataSection'), sub: t('settingsDataSub') },
       { id: 'users',         icon: <Users size={18} />,       label: t('userManagement'), sub: t('settingsUsersSub'), adminDivider: true },
       { id: 'logs',          icon: <Terminal size={18} />,    label: t('adminLogs'), sub: t('settingsLogsSub') },
       { id: 'mail',          icon: <Mail size={18} />,        label: t('adminMail'), sub: t('settingsMailSub') },
@@ -112,7 +112,7 @@ export default function SettingsPage({ onBack }) {
         <div className="settings-content">
           {activeSection === 'appearance' && <AppearanceSection />}
           {activeSection === 'account'    && <AccountSection />}
-          {activeSection === 'data'       && <DataSection />}
+          {user?.is_admin && activeSection === 'data'          && <DataSection />}
           {user?.is_admin && activeSection === 'users'         && <UsersSection />}
           {user?.is_admin && activeSection === 'logs'          && <LogsSection />}
           {user?.is_admin && activeSection === 'mail'          && <MailSection />}

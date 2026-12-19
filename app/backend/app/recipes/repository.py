@@ -1,6 +1,7 @@
 """Recipe persistence, taxonomy, project state, annotations, import, and export workflows."""
 from app.core.foundation import *
 from app.auth.service import get_current_user, require_admin, _verify_token_param
+from app.core.paths import resolve_direct_child
 from app.recipes.files import IMAGE_PDF_CONVERSION_LOCK, _discover_pdf_pages, _pdf_is_app_generated, _source_image_names
 import math
 
@@ -1459,6 +1460,9 @@ def import_confirm(recipe_id: str, data: dict, current_user: dict = Depends(get_
 
 
 def import_discard(recipe_id: str, current_user: dict = Depends(get_current_user)):
+    recipe_dir = resolve_direct_child(DATA_DIR, recipe_id)
+    if recipe_dir is None:
+        raise HTTPException(status_code=404, detail="Recipe not found")
     conn = get_db()
     conn.execute("DELETE FROM recipe_categories WHERE recipe_id=?", (recipe_id,))
     conn.execute("DELETE FROM recipe_tags       WHERE recipe_id=?", (recipe_id,))
@@ -1466,14 +1470,13 @@ def import_discard(recipe_id: str, current_user: dict = Depends(get_current_user
     conn.execute("UPDATE import_queue SET status='discarded' WHERE recipe_id=?", (recipe_id,))
     conn.commit()
     conn.close()
-    recipe_dir = DATA_DIR / recipe_id
     if recipe_dir.exists():
         shutil.rmtree(recipe_dir)
     return {"status": "discarded", "recipe_id": recipe_id}
 
 # ── Export ────────────────────────────────────────────────────────────────────
 
-def export_library(current_user: dict = Depends(get_current_user)):
+def export_library(current_user: dict = Depends(require_admin)):
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, mode="w", compression=zipfile.ZIP_DEFLATED) as zf:
         if DB_PATH.exists():

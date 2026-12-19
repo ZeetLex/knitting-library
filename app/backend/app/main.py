@@ -1,5 +1,7 @@
 """FastAPI application assembly for Knitting Recipe Library."""
 
+import logging
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
@@ -40,7 +42,7 @@ def create_app() -> FastAPI:
         allow_methods=["GET", "POST", "PUT", "DELETE"],
         allow_headers=["Content-Type", "X-Session-Token", "X-CSRF-Token"],
     )
-    app.middleware("http")(security.redact_request_url_for_logs)
+    logging.getLogger("uvicorn.access").addFilter(security.redact_access_log_url)
     app.middleware("http")(security.csrf_cookie_guard)
 
     app.include_router(auth_router)

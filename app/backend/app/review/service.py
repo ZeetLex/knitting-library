@@ -1,6 +1,7 @@
 """AI text review sessions, review assets, diagrams, legends, and chart review endpoints."""
 from app.core.foundation import *
 from app.auth.service import get_current_user, require_admin, _verify_token_param
+from app.core.paths import resolve_direct_child, resolve_within
 
 def _review_asset_dir(recipe_id: str, session_id: str) -> Path:
     path = DATA_DIR / recipe_id / "review_assets" / session_id
@@ -157,11 +158,15 @@ def _make_review_asset(
 
 
 def _review_image_path(recipe_id: str, rel_path: str) -> Path:
-    safe = Path(rel_path)
-    if safe.is_absolute() or ".." in safe.parts:
+    relative = Path(rel_path)
+    if relative.parts[:1] != ("review_assets",) or ".." in relative.parts or "\\" in rel_path:
         raise HTTPException(status_code=400, detail="Invalid review asset path")
-    path = DATA_DIR / recipe_id / safe
-    if not path.exists():
+    recipe_dir = resolve_direct_child(DATA_DIR, recipe_id)
+    if recipe_dir is None:
+        raise HTTPException(status_code=404, detail="Review asset not found")
+    asset_dir = resolve_direct_child(recipe_dir, "review_assets")
+    path = resolve_within(asset_dir, Path(*relative.parts[1:])) if asset_dir is not None else None
+    if path is None or not path.is_file():
         raise HTTPException(status_code=404, detail="Review asset not found")
     return path
 

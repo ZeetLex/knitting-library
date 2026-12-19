@@ -1,6 +1,7 @@
 """AI settings, generation, audit, queue, and work-queue endpoints."""
 from app.core.foundation import *
 from app.auth.service import get_current_user, require_admin, _verify_token_param
+from app.core.paths import resolve_direct_child
 from app.ai.prompts import *
 from app.ai.ocr import *
 from app.recipes.files import IMAGE_PDF_CONVERSION_LOCK, _convert_pdf_to_pages, _discover_pdf_pages
@@ -647,24 +648,27 @@ def _chart_dict(row: sqlite3.Row) -> dict:
 
 
 def _chart_source_for_recipe(recipe_id: str, page_key: str, conn) -> Path:
+    recipe_dir = resolve_direct_child(DATA_DIR, recipe_id)
+    if recipe_dir is None:
+        raise HTTPException(status_code=404, detail="Recipe not found")
     recipe = _get_recipe_full(recipe_id, conn)
     if not recipe:
         raise HTTPException(status_code=404, detail="Recipe not found")
-    recipe_dir = DATA_DIR / recipe_id
     if recipe["file_type"] == "pdf":
         safe_name = Path(page_key).name
         if safe_name != page_key:
             raise HTTPException(status_code=404, detail="PDF page image not found")
         path = next((candidate for candidate in _discover_pdf_pages(recipe_dir) if candidate.name == safe_name), None)
         if path is None:
-            _convert_pdf_to_pages(recipe_dir)
-            path = next((candidate for candidate in _discover_pdf_pages(recipe_dir) if candidate.name == safe_name), None)
+            pdf = resolve_direct_child(recipe_dir, "recipe.pdf")
+            if pdf is not None and pdf.is_file():
+                _convert_pdf_to_pages(recipe_dir)
+                path = next((candidate for candidate in _discover_pdf_pages(recipe_dir) if candidate.name == safe_name), None)
         if path is None:
             raise HTTPException(status_code=404, detail="PDF page image not found")
         return path
-    safe_name = Path(page_key).name
-    path = recipe_dir / safe_name
-    if not path.exists() or safe_name not in set(recipe.get("images") or []):
+    path = resolve_direct_child(recipe_dir, page_key)
+    if path is None or not path.is_file() or page_key not in set(recipe.get("images") or []):
         raise HTTPException(status_code=404, detail="Image not found")
     return path
 

@@ -1,6 +1,7 @@
 """Yarn catalogue, colour variants, yarn images, and URL scraping workflows."""
 from app.core.foundation import *
 from app.auth.service import get_current_user, require_admin, _verify_token_param
+from app.core.paths import resolve_direct_child
 
 def _yarn_to_dict(row, conn) -> dict:
     d = dict(row)
@@ -169,8 +170,10 @@ async def update_yarn(
 
 
 def delete_yarn(yarn_id: str, current_user: dict = Depends(get_current_user)):
+    yarn_dir = resolve_direct_child(YARN_DIR, yarn_id)
+    if yarn_dir is None:
+        raise HTTPException(status_code=404, detail="Yarn not found")
     conn     = get_db()
-    yarn_dir = YARN_DIR / yarn_id
     conn.execute("DELETE FROM yarn_colours WHERE yarn_id=?", (yarn_id,))
     conn.execute("DELETE FROM yarns        WHERE id=?",      (yarn_id,))
     conn.commit()
@@ -182,10 +185,12 @@ def delete_yarn(yarn_id: str, current_user: dict = Depends(get_current_user)):
 
 def get_yarn_image(yarn_id: str, request: Request, token: Optional[str] = None):
     _verify_token_param(request, token)
-    yarn_dir = YARN_DIR / yarn_id
+    yarn_dir = resolve_direct_child(YARN_DIR, yarn_id)
+    if yarn_dir is None:
+        raise HTTPException(status_code=404, detail="No image")
     for name in ("thumbnail.jpg", "yarn.jpg", "yarn.jpeg", "yarn.png", "yarn.webp"):
-        p = yarn_dir / name
-        if p.exists():
+        p = resolve_direct_child(yarn_dir, name)
+        if p is not None and p.is_file():
             mt = "image/jpeg" if name.endswith((".jpg",".jpeg")) else "image/png" if name.endswith(".png") else "image/webp"
             return FileResponse(str(p), media_type=mt)
     raise HTTPException(status_code=404, detail="No image")
@@ -230,6 +235,18 @@ def update_yarn_colour(yarn_id: str, colour_id: str, body: dict = Body(...), cur
     return result
 
 
+def _colour_image_file(yarn_id: str, colour_id: str, image_path: str) -> Path | None:
+    stored = Path(image_path.replace("\\", "/"))
+    if stored.parent != Path(yarn_id, "colours", colour_id) or stored.suffix.lower() not in IMAGE_EXTS:
+        return None
+    directory = YARN_DIR
+    for name in (yarn_id, "colours", colour_id):
+        directory = resolve_direct_child(directory, name)
+        if directory is None:
+            return None
+    return resolve_direct_child(directory, stored.name)
+
+
 def delete_yarn_colour(yarn_id: str, colour_id: str, current_user: dict = Depends(get_current_user)):
     conn   = get_db()
     colour = conn.execute("SELECT image_path FROM yarn_colours WHERE id=? AND yarn_id=?", (colour_id, yarn_id)).fetchone()
@@ -241,8 +258,9 @@ def delete_yarn_colour(yarn_id: str, colour_id: str, current_user: dict = Depend
     conn.commit()
     conn.close()
     if image_path:
-        p = Path(image_path) if Path(image_path).is_absolute() else YARN_DIR / image_path
-        p.unlink(missing_ok=True)
+        path = _colour_image_file(yarn_id, colour_id, image_path)
+        if path is not None and path.is_file():
+            path.unlink(missing_ok=True)
     return {"message": "Colour deleted"}
 
 
@@ -283,8 +301,8 @@ def get_colour_image(yarn_id: str, colour_id: str, request: Request, token: Opti
     conn.close()
     if not colour or not colour["image_path"]:
         raise HTTPException(status_code=404, detail="No image")
-    path = YARN_DIR / colour["image_path"]
-    if not path.exists():
+    path = _colour_image_file(yarn_id, colour_id, colour["image_path"])
+    if path is None or not path.is_file():
         raise HTTPException(status_code=404, detail="Image file not found")
     ext = path.suffix.lower()
     mt  = "image/jpeg" if ext in (".jpg",".jpeg") else "image/png" if ext == ".png" else "image/webp"

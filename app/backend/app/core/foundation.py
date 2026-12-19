@@ -158,20 +158,6 @@ def _get_client_ip(request: Request) -> str:
 def _redact_sensitive(text: str) -> str:
     return re.sub(r"(?i)(token|challenge_token)=([^&\s]+)", r"\1=[REDACTED]", text)
 
-async def redact_request_url_for_logs(request: Request, call_next):
-    """Prevent session tokens in legacy URLs from reaching access logs/admin logs."""
-    scope = dict(request.scope)
-    raw_path = scope.get("raw_path", b"")
-    query = scope.get("query_string", b"")
-    if query:
-        qs = query.decode("latin-1", errors="ignore")
-        redacted = _redact_sensitive(qs)
-        if redacted != qs:
-            scope["query_string"] = redacted.encode("latin-1", errors="ignore")
-            scope["raw_path"] = raw_path.split(b"?")[0] + b"?" + scope["query_string"]
-            request = Request(scope, request.receive)
-    return await call_next(request)
-
 def _blocked_outbound_ip(ip: ipaddress._BaseAddress) -> bool:
     metadata = ipaddress.ip_address("169.254.169.254")
     return (
