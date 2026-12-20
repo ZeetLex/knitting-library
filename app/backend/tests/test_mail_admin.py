@@ -2,6 +2,7 @@ import unittest
 import os
 import sqlite3
 import tempfile
+from contextlib import closing
 from unittest.mock import MagicMock, patch
 
 from fastapi import HTTPException
@@ -78,7 +79,7 @@ class MailSettingsPersistenceTests(unittest.TestCase):
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
         self.path = os.path.join(directory.name, "mail.db")
-        with self.connect() as conn:
+        with closing(self.connect()) as conn, conn:
             conn.execute("CREATE TABLE app_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)")
         self.enterContext(patch.object(service, "get_db", self.connect))
         self.enterContext(patch.dict(os.environ, {}, clear=True))
