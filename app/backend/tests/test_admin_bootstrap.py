@@ -62,11 +62,15 @@ class AdminBootstrapTests(unittest.TestCase):
     def test_secret_file_preserves_spaces_and_ignores_final_line_endings(self):
         password = " " + self.password + " "
         path = self.directory / "initial-password"
-        path.write_bytes((password + "\r\n").encode("utf-8"))
+        path.touch()
         os.environ.update(KNITTING_ADMIN_USERNAME="owner", KNITTING_ADMIN_PASSWORD_FILE=str(path))
-        with TestClient(create_app()) as client:
+        with (
+            patch.object(Path, "read_text", autospec=True, return_value=password + "\r\n") as read_secret,
+            TestClient(create_app()) as client,
+        ):
             response = client.post("/api/auth/login", json={"username": "owner", "password": password})
             self.assertEqual(response.status_code, 200, response.text)
+        read_secret.assert_called_once_with(path, encoding="utf-8")
 
     def test_invalid_configuration_blocks_startup_without_disclosing_credentials(self):
         nonexistent = self.directory / "missing-secret"
