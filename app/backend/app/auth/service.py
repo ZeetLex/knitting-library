@@ -1,43 +1,93 @@
 """Authentication endpoints and account security workflows."""
+from contextlib import closing
+
 from app.core.foundation import *
 
+
+def _users_exist(conn):
+    return bool(conn.execute("SELECT EXISTS(SELECT 1 FROM users)").fetchone()[0])
+
+
+def _validate_initial_admin(username, password):
+    username = username.strip() if isinstance(username, str) else ""
+    if not username or not isinstance(password, str) or not password:
+        raise ValueError("Username and password required")
+    if len(password) < 12:
+        raise ValueError("Password must be at least 12 characters")
+    return username
+
+
+def _insert_initial_admin(conn, username, password):
+    uid = str(uuid.uuid4())
+    conn.execute(
+        "INSERT INTO users (id, username, password_hash, is_admin, created_date) VALUES (?,?,?,1,?)",
+        (uid, username, _hash_password(password), datetime.utcnow().isoformat()),
+    )
+    return conn.execute("SELECT * FROM users WHERE id=?", (uid,)).fetchone()
+
+
+def _read_admin_password_file(filename):
+    path = Path(filename)
+    try:
+        if path.is_file():
+            return path.read_text(encoding="utf-8").rstrip("\r\n")
+    except (OSError, UnicodeError, ValueError):
+        pass
+    raise ValueError("KNITTING_ADMIN_PASSWORD_FILE must be a readable UTF-8 file")
+
+
+def bootstrap_admin():
+    """Provision the optional deployment admin before the server accepts requests."""
+    username = os.getenv("KNITTING_ADMIN_USERNAME", "")
+    password = os.getenv("KNITTING_ADMIN_PASSWORD", "")
+    password_file = os.getenv("KNITTING_ADMIN_PASSWORD_FILE", "")
+    if not any((username, password, password_file)):
+        return
+
+    with closing(get_db()) as conn, conn:
+        # Serialize the empty-table check and insert with browser setup and other workers.
+        conn.execute("BEGIN IMMEDIATE")
+        if _users_exist(conn):
+            return
+        try:
+            if password_file:
+                if password:
+                    raise ValueError("Set only one of KNITTING_ADMIN_PASSWORD and KNITTING_ADMIN_PASSWORD_FILE")
+                password = _read_admin_password_file(password_file)
+            username = _validate_initial_admin(username, password)
+        except ValueError as exc:
+            raise RuntimeError(f"Initial admin setup failed: {exc}") from None
+        _insert_initial_admin(conn, username, password)
+    logging.getLogger("uvicorn.error").info("Initial administrator created from environment configuration")
+
+
 def setup_status():
-    conn = get_db()
-    count = conn.execute("SELECT COUNT(*) FROM users").fetchone()[0]
-    conn.close()
-    return {"setup_required": count == 0}
+    with closing(get_db()) as conn:
+        return {"setup_required": not _users_exist(conn)}
 
 
 def setup_admin(data: dict, request: Request):
-    username = data.get("username", "").strip()
     password = data.get("password", "")
-    if not username or not password:
-        raise HTTPException(status_code=400, detail="Username and password required")
-    if len(password) < 12:
-        raise HTTPException(status_code=400, detail="Password must be at least 12 characters")
-    conn = get_db()
-    if conn.execute("SELECT COUNT(*) FROM users").fetchone()[0] != 0:
-        conn.close()
-        raise HTTPException(status_code=409, detail="Setup has already been completed")
-    uid = str(uuid.uuid4())
-    now = datetime.utcnow().isoformat()
-    token = secrets.token_hex(32)
-    session_exp = (datetime.utcnow() + timedelta(days=SESSION_LIFETIME_DAYS)).isoformat()
-    conn.execute(
-        "INSERT INTO users (id, username, password_hash, is_admin, created_date) VALUES (?,?,?,1,?)",
-        (uid, username, _hash_password(password), now)
-    )
-    conn.execute(
-        "INSERT INTO sessions (token, user_id, created_date, expires_at, is_challenge) VALUES (?,?,?,?,0)",
-        (token, uid, now, session_exp)
-    )
-    conn.commit()
-    user = conn.execute("SELECT * FROM users WHERE id=?", (uid,)).fetchone()
-    conn.close()
+    try:
+        username = _validate_initial_admin(data.get("username", ""), password)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from None
+    with closing(get_db()) as conn, conn:
+        conn.execute("BEGIN IMMEDIATE")
+        if _users_exist(conn):
+            raise HTTPException(status_code=409, detail="Setup has already been completed")
+        user = _insert_initial_admin(conn, username, password)
+        token = secrets.token_hex(32)
+        session_exp = (datetime.utcnow() + timedelta(days=SESSION_LIFETIME_DAYS)).isoformat()
+        conn.execute(
+            "INSERT INTO sessions (token, user_id, created_date, expires_at, is_challenge) VALUES (?,?,?,?,0)",
+            (token, user["id"], user["created_date"], session_exp)
+        )
     response = JSONResponse({"token": token, "user": _user_dict(dict(user))})
     _set_auth_cookies(response, token, request)
     _auth_ok(request, username)
     return response
+
 
 def get_current_user(request: Request) -> dict:
     token = _request_session_token(request)

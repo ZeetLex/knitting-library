@@ -20,9 +20,36 @@ Open `http://localhost:3000`.
 
 If that host port is occupied, set `KNITTING_PORT=3001` in a local `.env` file and run `docker compose up -d` again. The app then opens at `http://localhost:3001`; the internal container port stays `8080`. Set `KNITTING_IMAGE_TAG=beta` in the same file to use beta images for local testing. Without these overrides, Compose uses port `3000` and the `latest` tag.
 
-On first launch, Knitting Library shows a setup screen for creating the first admin account. There are no default credentials. The first admin password must be at least 12 characters.
+On first launch, Knitting Library shows a setup screen for creating the first admin account unless startup setup is configured. There are no default credentials. The first admin password must be at least 12 characters.
 
-Existing installs are not changed. If your database already contains users, the normal login screen appears.
+### Automate first admin setup
+
+Set `KNITTING_ADMIN_USERNAME` and one password source on a fresh install:
+
+| Variable | Value |
+| --- | --- |
+| `KNITTING_ADMIN_USERNAME` | Login name for the initial admin |
+| `KNITTING_ADMIN_PASSWORD_FILE` | Path to a readable UTF-8 password file inside the container or on the native server |
+| `KNITTING_ADMIN_PASSWORD` | Password supplied directly through the environment |
+
+Prefer the file source for a Docker or Kubernetes secret. The app removes the file's trailing line endings and preserves password spaces. For Compose, save this example as `compose.admin.yaml` alongside `docker-compose.yml`. Replace the secret's source path with a file outside the tracked checkout.
+
+```yaml
+services:
+  app:
+    environment:
+      KNITTING_ADMIN_USERNAME: admin
+      KNITTING_ADMIN_PASSWORD_FILE: /run/secrets/knitting_admin_password
+    secrets:
+      - knitting_admin_password
+secrets:
+  knitting_admin_password:
+    file: /path/to/knitting_admin_password.txt
+```
+
+Start with `docker compose -f docker-compose.yml -f compose.admin.yaml up -d`. On Kubernetes, mount the password Secret as a file and set `KNITTING_ADMIN_PASSWORD_FILE` to its mounted path.
+
+On an empty database, valid settings create the admin before the app serves requests, so the login screen appears immediately. Invalid settings block application startup and report the configuration error in the server log. If any user already exists, startup ignores these variables. You can remove them after successful provisioning, and future password changes are preserved.
 
 ## Docker Desktop
 

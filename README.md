@@ -33,7 +33,7 @@ From the folder containing `docker-compose.yml`:
 docker compose up -d
 ```
 
-Open `http://localhost:3000` and create the first admin account. There are no default credentials.
+Open `http://localhost:3000` and create the first admin account. For an automated install, [configure the first admin at startup](GUIDE.md#automate-first-admin-setup). There are no default credentials.
 
 For Unraid, reverse proxy, fail2ban, backups, AI setup, and troubleshooting, see the [deployment and operations guide](GUIDE.md).
 

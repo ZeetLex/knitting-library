@@ -10,6 +10,7 @@ from app.admin.routes import router as admin_router
 from app.ai.routes import router as ai_router
 from app.ai.chatgpt_routes import router as chatgpt_router
 from app.auth.routes import router as auth_router
+from app.auth.service import bootstrap_admin
 from app.core.routes import router as core_router
 from app.inventory.routes import router as inventory_router
 from app.recipes.routes import router as recipes_router
@@ -57,6 +58,7 @@ def create_app() -> FastAPI:
     app.include_router(releases_router)
     app.include_router(stats_router)
 
+    app.router.add_event_handler("startup", bootstrap_admin)
     app.on_event("startup")(ai_service._resume_ai_queue_on_startup)
     app.middleware("http")(static.spa_static_middleware)
     return app
