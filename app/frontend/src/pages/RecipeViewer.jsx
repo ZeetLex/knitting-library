@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useLayoutEffect, useRef, useCallback } from 'react';
 import { ArrowLeft, ChevronLeft, ChevronRight, ChevronUp, ChevronDown, ZoomIn, ZoomOut, Maximize2, Pencil, Trash2, Tag, FolderOpen, X, Image as LucideImage, Download, GripVertical, RotateCw, RotateCcw, Scissors, ImagePlus, SlidersHorizontal, FileText, Info, Sparkles, Save, Grid3X3, CheckCircle2, Clock3, Minus, Plus, Wrench } from 'lucide-react';
 import { useApp } from '../utils/AppContext';
+import { safeRecipeImageUrl } from '../utils/readerPolicy.mjs';
 import { fetchRecipe, deleteRecipe, updateRecipe, pdfUrl, imageUrl, fetchPdfPages, convertPdf, convertImagesToPdf, pdfPageUrl, setThumbnail, thumbnailUrl, downloadUrl, rotateImage, deleteRecipeImage, cropImage, addImagesToRecipe, adjustImage, restoreOriginalImage, fetchTextVersion, fetchViewerProgress, saveViewerProgress as saveViewerProgressApi, saveTextVersion, createTextVersionJob, fetchReviewSession, fetchWorkQueue, saveReviewPage, pauseReviewSession, cancelReviewSession, completeReviewSession, createReviewDiagram, createReviewLegend, reviewAssetUrl } from '../utils/api';
 import { clampIndex, createLatestPayloadThrottle, mergeLocalViewerPresentation, normalizeViewerResume, pdfPagesReadyForAnchor, pdfScrollTopForAnchor, readViewerResume, recipeViewAvailability, resolveRecipeSourceMode, resolveViewerResume, viewerResumeKey } from '../utils/viewerResume.mjs';
 import { ImageAnnotationCanvas } from '../components/AnnotationCanvas';
@@ -2335,7 +2336,7 @@ function MarkdownView({ content }) {
     if (line.startsWith('# ')) { elements.push(<h2 key={i}>{line.slice(2)}</h2>); return; }
     const img = line.match(/^!\[([^\]]*)\]\(([^)]+)\)$/);
     if (img) {
-      const src = safeMarkdownImageSrc(img[2]);
+      const src = safeRecipeImageUrl(img[2], window.location.origin, { legacy: true });
       if (src) elements.push(<img key={i} className="markdown-image" src={src} alt={img[1]} />);
       return;
     }
@@ -2351,18 +2352,6 @@ function MarkdownView({ content }) {
       {elements}
     </div>
   );
-}
-
-function safeMarkdownImageSrc(rawSrc) {
-  if (!rawSrc || /[\u0000-\u001f\u007f\s]/.test(rawSrc)) return '';
-  try {
-    const parsed = new URL(rawSrc, window.location.origin);
-    if (parsed.origin !== window.location.origin) return '';
-    if (!parsed.pathname.startsWith('/api/recipes/')) return '';
-    return parsed.pathname + parsed.search + parsed.hash;
-  } catch (_) {
-    return '';
-  }
 }
 
 function formatAuditNumber(value) {

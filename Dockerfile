@@ -3,7 +3,8 @@
 # Stage 2: Final image — Python/uvicorn serves both API and React frontend directly.
 # No nginx — eliminates all nginx permission issues across different host UIDs.
 
-FROM node:24-alpine3.24@sha256:f777d4615e9f225aa23d72dc05bd8454a0fadcb033e00417c5b9257f5585677b AS builder
+# The builder produces static assets and can run on the build host's architecture.
+FROM --platform=$BUILDPLATFORM node:24-alpine3.24@sha256:0a86784c21bbebb1d901d01fcfb06659da580c0d7e81a712d93e4fa2fb3a89f0 AS builder
 WORKDIR /app
 COPY app/frontend/package.json app/frontend/package-lock.json ./
 RUN npm ci --legacy-peer-deps
@@ -13,7 +14,7 @@ COPY app/frontend/ .
 # No external font downloads needed — they are included in node_modules.
 RUN npm run build
 
-FROM python:3.12-alpine3.24@sha256:2055081c860db8c842b663415b795b026e7e5cc63b59c5193fcc9997713ea5b8
+FROM python:3.12-alpine3.24@sha256:c5ba3deef00c7758561a0f03c26f44f10589263d40e732b8748e0d1f38f6dd89
 
 LABEL org.opencontainers.image.source="https://github.com/ZeetLex/knitting-library"
 

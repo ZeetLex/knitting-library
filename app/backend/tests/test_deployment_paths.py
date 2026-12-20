@@ -14,7 +14,7 @@ PATH_VARIABLES = ("KNITTING_DATA_DIR", "KNITTING_LOG_DIR", "KNITTING_STATIC_DIR"
 
 class DeploymentPathTests(unittest.TestCase):
     def run_backend(self, script, overrides=None):
-        env = {key: value for key, value in os.environ.items() if key not in PATH_VARIABLES}
+        env = {key: value for key, value in os.environ.items() if key not in (*PATH_VARIABLES, "KNITTING_BASE_PATH")}
         env.update(overrides or {})
         return subprocess.run(
             [sys.executable, "-c", textwrap.dedent(script)],
@@ -23,6 +23,69 @@ class DeploymentPathTests(unittest.TestCase):
 
     def assert_success(self, result):
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def test_public_base_path_preserves_internal_routes_and_prefixes_browser_urls(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            static_dir = root / "static"
+            static_dir.mkdir()
+            (static_dir / "index.html").write_text(
+                '<meta name="knitting-base-path" content="" />'
+                '<script src="./assets/index.js"></script>'
+                '<link rel="manifest" href="./api/branding/manifest.webmanifest" />',
+                encoding="utf-8",
+            )
+            for configured, expected in (("", ""), ("/knitting", "/knitting"), ("/apps/knitting/", "/apps/knitting")):
+                with self.subTest(configured=configured):
+                    result = self.run_backend("""
+                        import os
+                        from fastapi import Request
+                        from fastapi.testclient import TestClient
+
+                        from app.core import foundation
+                        from app.core.base_path import normalize_base_path
+                        from app.main import app
+
+                        for value in ('knitting', '//other', '/knitting//', '/x/../y', '/x?y', '/%2f'):
+                            try:
+                                normalize_base_path(value)
+                            except ValueError:
+                                pass
+                            else:
+                                raise AssertionError(f'Accepted {value!r}')
+                        assert normalize_base_path('/') == ''
+                        prefix = os.environ['EXPECTED_BASE_PATH']
+                        client = TestClient(app, base_url='http://library.example', client=('127.0.0.1', 50000))
+                        foundation.init_db()
+                        for path in ('/', '/index.html', '/fallback/nested/'):
+                            reply = client.get(path, headers={'X-Forwarded-Prefix': '/ignored'})
+                            assert f'<meta name="knitting-base-path" content="{prefix}" />' in reply.text, reply.text
+                            assert f'src="{prefix}/assets/index.js"' in reply.text
+                            assert f'href="{prefix}/api/branding/manifest.webmanifest"' in reply.text
+                            assert "script-src 'self'" in reply.headers['content-security-policy']
+                        assert client.get('/api/health').status_code == 200
+                        assert client.get('/api/no-such-api').status_code == 404
+                        branding = client.get('/api/branding').json()
+                        assert branding['icon_url'] == prefix + '/brand-logo.png', branding
+                        manifest = client.get('/api/branding/manifest.webmanifest').json()
+                        assert manifest['scope'] == manifest['start_url'] == prefix + '/', manifest
+                        assert all(icon['src'].startswith(prefix + '/api/branding/icon/') for icon in manifest['icons'])
+                        request = Request({
+                            'type': 'http', 'scheme': 'http', 'path': '/', 'root_path': '',
+                            'headers': [(b'host', b'library.example'), (b'x-forwarded-proto', b'https')],
+                            'client': ('127.0.0.1', 50000),
+                        })
+                        expected_mail_url = 'https://library.example' + prefix + '/' if prefix else 'http://library.example'
+                        assert foundation._public_app_url(request) == expected_mail_url
+                    """, {
+                        "KNITTING_BASE_PATH": configured,
+                        "EXPECTED_BASE_PATH": expected,
+                        "KNITTING_DATA_DIR": str(root / "data"),
+                        "KNITTING_LOG_DIR": str(root / "logs"),
+                        "KNITTING_STATIC_DIR": str(static_dir),
+                        "TRUSTED_PROXIES": "127.0.0.1",
+                    })
+                    self.assert_success(result)
 
     def test_asset_paths_require_a_child_of_the_expected_directory(self):
         from app.core.paths import resolve_direct_child, resolve_within

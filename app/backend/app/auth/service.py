@@ -320,7 +320,7 @@ def forgot_password(data: dict, request: Request):
         return _GENERIC
     # Build email before committing the DB change so a send failure leaves the password intact
     temp_pw  = ''.join(secrets.choice(string.ascii_letters + string.digits) for _ in range(12))
-    base_url = str(request.base_url).rstrip("/")
+    base_url = _public_app_url(request)
     cfg_rows = conn.execute("SELECT key, value FROM app_settings WHERE key LIKE 'mail_tmpl_%'").fetchall()
     cfg      = {r["key"]: r["value"] for r in cfg_rows}
     subject  = cfg.get("mail_tmpl_forgot_subject", _DEFAULT_FORGOT_SUBJECT)

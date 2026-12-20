@@ -1,4 +1,4 @@
-const API_BASE = '/api';
+import { API_BASE } from './basePath.mjs';
 function getToken() { return localStorage.getItem('knitting_token') || ''; }
 function getCookie(name) {
   return document.cookie

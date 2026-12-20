@@ -387,6 +387,37 @@ knitting.example.com {
 
 Pin image versions for production when possible. `latest` is convenient for testing, but a version tag plus a backup before updating is safer.
 
+### Serve under a path prefix
+
+Set `KNITTING_BASE_PATH=/knitting` on the app container. With this setting, the public entry point is `https://example.com/knitting/`. The same image supports root deployments with the variable empty.
+
+For Traefik on Kubernetes, create these middlewares in your IngressRoute's namespace:
+
+```yaml
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: knitting-add-slash
+spec:
+  redirectRegex:
+    regex: '^https://example\.com/knitting(\?.*)?$'
+    replacement: 'https://example.com/knitting/${1}'
+    permanent: true
+---
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: knitting-strip-prefix
+spec:
+  stripPrefix:
+    prefixes:
+      - /knitting
+```
+
+Replace `example.com` in both fields with your public host. Route the exact path `/knitting` through `knitting-add-slash`. Route paths starting with `/knitting/` through `knitting-strip-prefix` to the app service on port `8080`. Apply those rules on the HTTPS entry point and preserve the public `Host` header. Set `TRUSTED_PROXIES` to the proxy addresses so the app can recognize forwarded HTTPS. The prefix comes from `KNITTING_BASE_PATH`.
+
+Use one Knitting Library instance per browser origin. The app's session cookies and browser storage are shared across paths on that origin.
+
 ## Fail2ban Optional Setup
 
 If the app is exposed through a reverse proxy, fail2ban can block IPs that repeatedly fail to log in.

@@ -10,13 +10,14 @@
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import { isSupportedLanguage, useT } from './translations';
 import { fetchBranding } from './api';
+import { API_BASE, appPath } from './basePath.mjs';
 
 const AppContext = createContext(null);
 const DEFAULT_BRANDING = {
   title: 'Knitting Library',
-  icon_url: '/brand-logo.png',
-  favicon_url: '/favicon-32.png',
-  apple_touch_icon_url: '/apple-touch-icon.png',
+  icon_url: appPath('/brand-logo.png'),
+  favicon_url: appPath('/favicon-32.png'),
+  apple_touch_icon_url: appPath('/apple-touch-icon.png'),
   has_custom_title: false,
   has_custom_icon: false,
   version: 'default',
@@ -121,14 +122,14 @@ export function AppProvider({ children }) {
   useEffect(() => {
     const token = localStorage.getItem('knitting_token');
     const headers = token ? { 'X-Session-Token': token } : {};
-    fetch('/api/setup/status', { credentials: 'include' })
+    fetch(`${API_BASE}/setup/status`, { credentials: 'include' })
       .then(r => r.ok ? r.json() : { setup_required: false })
       .then(status => {
         if (status.setup_required) {
           setSetupRequired(true);
           return undefined;
         }
-        return fetch('/api/auth/me', { headers, credentials: 'include' })
+        return fetch(`${API_BASE}/auth/me`, { headers, credentials: 'include' })
           .then(r => r.ok ? r.json() : null);
       })
       .then(userData => {
@@ -165,7 +166,7 @@ export function AppProvider({ children }) {
     const headers = {};
     if (token) headers['X-Session-Token'] = token;
     if (csrf) headers['X-CSRF-Token'] = decodeURIComponent(csrf);
-    await fetch('/api/auth/logout', { method: 'POST', headers, credentials: 'include' }).catch(() => {});
+    await fetch(`${API_BASE}/auth/logout`, { method: 'POST', headers, credentials: 'include' }).catch(() => {});
     localStorage.removeItem('knitting_token');
     clearResumeStorage();
     setUser(null);
@@ -187,7 +188,7 @@ export function AppProvider({ children }) {
       if (token) headers['X-Session-Token'] = token;
       if (csrf) headers['X-CSRF-Token'] = decodeURIComponent(csrf);
       const nextLanguage = normalizeLanguage(newLanguage);
-      await fetch('/api/auth/settings', {
+      await fetch(`${API_BASE}/auth/settings`, {
         method: 'PUT',
         headers,
         credentials: 'include',

@@ -1,4 +1,5 @@
 """Instance-wide app branding, public metadata, and icon file handling."""
+from app.core.base_path import public_path
 from app.core.foundation import *
 from app.auth.service import require_admin
 
@@ -53,9 +54,9 @@ def get_branding_payload() -> dict:
         "has_custom_title": title != DEFAULT_APP_TITLE,
         "has_custom_icon": has_custom_icon,
         "version": version if has_custom_icon else "default",
-        "icon_url": f"/api/branding/icon/512.png{suffix}" if has_custom_icon else "/brand-logo.png",
-        "favicon_url": f"/api/branding/icon/32.png{suffix}" if has_custom_icon else "/favicon-32.png",
-        "apple_touch_icon_url": f"/api/branding/icon/180.png{suffix}" if has_custom_icon else "/apple-touch-icon.png",
+        "icon_url": public_path(f"/api/branding/icon/512.png{suffix}" if has_custom_icon else "/brand-logo.png"),
+        "favicon_url": public_path(f"/api/branding/icon/32.png{suffix}" if has_custom_icon else "/favicon-32.png"),
+        "apple_touch_icon_url": public_path(f"/api/branding/icon/180.png{suffix}" if has_custom_icon else "/apple-touch-icon.png"),
     }
 
 
@@ -92,17 +93,18 @@ def get_branding_manifest():
     version = branding["version"]
     suffix = f"?v={version}" if branding["has_custom_icon"] else ""
     icons = [
-        {"src": f"/api/branding/icon/32.png{suffix}", "sizes": "32x32", "type": "image/png"},
-        {"src": f"/api/branding/icon/192.png{suffix}", "sizes": "192x192", "type": "image/png"},
-        {"src": f"/api/branding/icon/512.png{suffix}", "sizes": "512x512", "type": "image/png"},
-        {"src": f"/api/branding/icon/180.png{suffix}", "sizes": "180x180", "type": "image/png"},
+        {"src": public_path(f"/api/branding/icon/32.png{suffix}"), "sizes": "32x32", "type": "image/png"},
+        {"src": public_path(f"/api/branding/icon/192.png{suffix}"), "sizes": "192x192", "type": "image/png"},
+        {"src": public_path(f"/api/branding/icon/512.png{suffix}"), "sizes": "512x512", "type": "image/png"},
+        {"src": public_path(f"/api/branding/icon/180.png{suffix}"), "sizes": "180x180", "type": "image/png"},
     ]
     return JSONResponse(
         {
             "name": title,
             "short_name": title[:30],
             "description": "Personal knitting pattern library",
-            "start_url": "/",
+            "start_url": public_path("/"),
+            "scope": public_path("/"),
             "display": "standalone",
             "background_color": "#1a1a2e",
             "theme_color": "#1a1a2e",

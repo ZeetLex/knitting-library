@@ -7,6 +7,7 @@
 
 import React, { useState, useRef, useEffect } from 'react';
 import { useApp } from '../utils/AppContext';
+import { API_BASE } from '../utils/basePath.mjs';
 import { verify2FAChallenge, forgotPassword } from '../utils/api';
 import AppBrand from '../components/AppBrand';
 import './LoginPage.css';
@@ -40,7 +41,7 @@ export default function LoginPage() {
     setError('');
     setLoading(true);
     try {
-      const res = await fetch('/api/auth/login', {
+      const res = await fetch(`${API_BASE}/auth/login`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'include',

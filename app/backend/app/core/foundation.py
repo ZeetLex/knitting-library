@@ -74,6 +74,7 @@ _ALLOWED_ORIGINS = os.environ.get("ALLOWED_ORIGINS", "").split(",")
 _ALLOWED_ORIGINS = [o.strip() for o in _ALLOWED_ORIGINS if o.strip()]
 
 
+from app.core.base_path import BASE_PATH, public_path
 from app.core.paths import DATA_ROOT, DATA_DIR, YARN_DIR, DB_PATH, BRANDING_DIR, LOG_DIR, STATIC_DIR, ensure_data_directories
 
 ensure_data_directories()
@@ -143,6 +144,13 @@ def _get_forwarded_proto(request: Request) -> str:
         return request.url.scheme
     proto = request.headers.get("X-Forwarded-Proto", "")
     return proto.split(",")[0].strip().lower() or request.url.scheme
+
+def _public_app_url(request: Request) -> str:
+    if not BASE_PATH:
+        return str(request.base_url).rstrip("/")
+    origin = request.base_url.replace(scheme=_get_forwarded_proto(request), path="", query="")
+    return str(origin).rstrip("/") + public_path("/")
+
 
 def _is_secure_request(request: Request) -> bool:
     return _get_forwarded_proto(request) == "https"

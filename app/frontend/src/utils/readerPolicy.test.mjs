@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { safeReaderUrl, readerHeadings, preserveInstructionNumbers, formatSelection } from './readerPolicy.mjs';
+import { safeRecipeImageUrl, safeReaderUrl, readerHeadings, preserveInstructionNumbers, formatSelection } from './readerPolicy.mjs';
 
 test('reader blocks external images, executable links and raw credential targets', () => {
   assert.equal(safeReaderUrl('https://external.test/track.png', true), '');
@@ -34,4 +34,18 @@ test('formatting preserves size sequences, abbreviations and repeat markers', ()
   const text='k2tog, *k1, p1*; 84 (92) 100 cm; A_1';
   assert.equal(formatSelection(text,0,text.length,'heading'),'## '+text);
   assert.equal(formatSelection(text,0,5,'bold'),'**k2tog**, *k1, p1*; 84 (92) 100 cm; A_1');
+});
+
+test('recipe images resolve legacy and prefixed paths within a nested deployment', () => {
+  const origin = 'https://server.test';
+  const basePath = '/apps/knitting';
+  const path = '/api/recipes/pattern/review-assets/chart.png?size=2#detail';
+  for (const input of [path, basePath + path, origin + basePath + path]) {
+    assert.equal(safeReaderUrl(input, true, origin, basePath), basePath + path);
+    assert.equal(safeRecipeImageUrl(input, origin, { basePath, legacy: true }), basePath + path);
+  }
+  for (const input of ['https://other.test' + path, '/apps/knitting-other' + path, basePath + '/api/admin/branding']) {
+    assert.equal(safeReaderUrl(input, true, origin, basePath), '');
+    assert.equal(safeRecipeImageUrl(input, origin, { basePath, legacy: true }), '');
+  }
 });

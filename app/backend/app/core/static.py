@@ -1,7 +1,23 @@
 """Static frontend and SPA fallback middleware."""
+from fastapi.responses import HTMLResponse
+from starlette.concurrency import run_in_threadpool
+
+from app.core.base_path import BASE_PATH, public_path
 from app.core.foundation import *
 
 _static_app = StaticFiles(directory=str(STATIC_DIR)) if STATIC_DIR.exists() else None
+
+async def _index_response(index):
+    html = await run_in_threadpool(index.read_text, encoding="utf-8")
+    html = html.replace(
+        '<meta name="knitting-base-path" content="" />',
+        f'<meta name="knitting-base-path" content="{BASE_PATH}" />',
+    )
+    # Resolve the built entry assets from the application root, including on SPA fallback URLs.
+    html = re.sub(r'((?:src|href)=")\./', lambda match: match[1] + public_path("/"), html)
+    response = HTMLResponse(html, headers={"Cache-Control": "no-cache"})
+    return _apply_security_headers(response, is_html=True)
+
 
 async def spa_static_middleware(request: Request, call_next):
     path = request.url.path
@@ -17,15 +33,16 @@ async def spa_static_middleware(request: Request, call_next):
         if not candidate.is_relative_to(STATIC_DIR.resolve()):
             return await call_next(request)
         if candidate.is_file():
+            if static_path == "index.html":
+                return await _index_response(candidate)
             resp = FileResponse(str(candidate))
             ct = resp.media_type or ""
             return _apply_security_headers(resp, is_html="text/html" in ct)
 
-    # SPA fallback: return index.html for all other paths (React Router handles routing)
+    # Preserve the SPA fallback for requests outside the API and data routes.
     index = STATIC_DIR / "index.html"
     if index.exists():
-        resp = FileResponse(str(index), media_type="text/html")
-        return _apply_security_headers(resp, is_html=True)
+        return await _index_response(index)
 
     return await call_next(request)
 

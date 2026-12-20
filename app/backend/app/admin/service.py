@@ -64,7 +64,7 @@ def send_welcome_mail(user_id: str, data: dict, request: Request, admin: dict = 
     cfg_rows = conn.execute("SELECT key, value FROM app_settings WHERE key LIKE 'mail_tmpl_%'").fetchall()
     conn.close()
     cfg = {r["key"]: r["value"] for r in cfg_rows}
-    base_url = str(request.base_url).rstrip("/")
+    base_url = _public_app_url(request)
     subject  = cfg.get("mail_tmpl_welcome_subject", _DEFAULT_WELCOME_SUBJECT)
     body     = cfg.get("mail_tmpl_welcome_body",    _DEFAULT_WELCOME_BODY)
     password = data.get("password", "(see administrator)")
@@ -423,7 +423,7 @@ def test_mail_template(data: dict, request: Request, admin: dict = Depends(requi
     body     = data.get("body", "")
     if not to_addr:
         raise HTTPException(status_code=400, detail="Test recipient required")
-    base_url = str(request.base_url).rstrip("/")
+    base_url = _public_app_url(request)
     tokens   = {"USERNAME": "TestUser", "PASSWORD": "TempPass123!", "APP_URL": base_url}
     try:
         _send_app_mail(to_addr, _render_template(subject, tokens), _render_template(body, tokens))
