@@ -1,4 +1,5 @@
 .home-page {
+  --home-surface: color-mix(in srgb, var(--card-bg) 93%, transparent);
   min-height: 100dvh;
   padding: calc(18px + env(safe-area-inset-top, 0px)) 16px calc(var(--app-mobile-nav-space, 96px) + 22px);
   background:
@@ -231,89 +232,116 @@
 .home-bloom--one { left: 35px; top: 31px; }
 .home-bloom--two { right: 39px; top: 28px; background: #8b9a78; }
 
+/* ── Library counts: four tiles that open the matching page ────────────────
+   Two by two on phones and tablets, one row on wide screens. */
 .home-stats {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 10px;
-  max-width: 760px;
-  margin: 4px auto 28px;
+  max-width: 980px;
+  margin: 4px auto 16px;
 }
 
-@media (min-width: 900px) {
-  .home-stats {
-    margin: 0 auto 34px;
-    max-width: 760px;
-  }
+@media (min-width: 1200px) {
+  .home-stats { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; margin-bottom: 20px; }
 }
 
 @media (min-width: 1400px) {
-  .home-stats {
-    max-width: min(1280px, 78vw);
-    gap: clamp(16px, 3vw, 56px);
-  }
-}
-
-@media (max-width: 640px) {
-  .home-stats {
-    gap: 6px;
-    margin: 2px auto 20px;
-  }
+  .home-stats { max-width: 2560px; gap: clamp(14px, 1.6vw, 24px); }
 }
 
 .home-stat {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: clamp(10px, 1vw, 14px);
+  min-width: 0;
+  padding: 14px clamp(10px, 1vw, 16px) 14px 14px;
+  border: 1px solid color-mix(in srgb, var(--accent) 20%, var(--border));
+  border-radius: 20px;
+  background: color-mix(in srgb, color-mix(in srgb, var(--accent) 5%, var(--card-bg)) 94%, transparent);
+  box-shadow: var(--shadow-sm);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+  color: var(--text-primary);
+  text-align: left;
+  cursor: pointer;
+  transition: transform 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.home-stat:hover {
+  border-color: color-mix(in srgb, var(--accent) 42%, var(--border));
+  box-shadow: var(--shadow-md, var(--shadow-sm));
+  transform: translateY(-1px);
+}
+
+.home-stat:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+
+.home-stat-icon {
+  display: grid;
+  place-items: center;
+  width: clamp(50px, 3.6vw, 60px);
+  height: clamp(50px, 3.6vw, 60px);
+  border-radius: 18px;
+  background: color-mix(in srgb, var(--accent) 14%, var(--card-bg));
+  color: var(--accent);
+}
+
+.home-stat-icon svg { width: 28px; height: 28px; stroke-width: 1.8; }
+
+.home-stat-text {
   display: flex;
   flex-direction: column;
-  align-items: center;
-  gap: 4px;
   min-width: 0;
 }
 
-.home-stat-icon {
-  width: clamp(58px, 18vw, 82px);
-  height: clamp(58px, 18vw, 82px);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  border-radius: 50%;
-  background: color-mix(in srgb, var(--accent) 16%, var(--card-bg));
-  color: var(--accent);
-  border: 1px solid color-mix(in srgb, var(--accent) 16%, transparent);
+.home-stat-text strong {
+  font-family: 'Playfair Display', Georgia, serif;
+  font-size: clamp(28px, 2.4vw, 38px);
+  font-weight: 700;
+  line-height: 1.05;
+  font-variant-numeric: lining-nums tabular-nums;
 }
 
-@media (max-width: 640px) {
-  .home-stat-icon {
-    width: 54px;
-    height: 54px;
-  }
-
-  .home-stat-icon svg {
-    width: 19px;
-    height: 19px;
-  }
+.home-stat-text span {
+  display: -webkit-box;
+  overflow: hidden;
+  font-family: 'Playfair Display', Georgia, serif;
+  font-size: clamp(15px, 1.15vw, 17px);
+  line-height: 1.2;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow-wrap: anywhere;
 }
 
-.home-stat strong {
-  font-size: 15px;
-  color: var(--text-primary);
-}
-
-.home-stat span {
-  max-width: 100%;
+.home-stat-arrow {
   color: var(--text-secondary);
-  font-size: 11px;
-  font-weight: 800;
-  text-align: center;
-  line-height: 1.15;
+  transition: transform 0.15s ease, color 0.15s ease;
 }
 
+.home-stat:hover .home-stat-arrow { color: var(--accent); transform: translateX(2px); }
+
+/* Phones: compact tiles with sans-serif figures and no arrow. */
 @media (max-width: 640px) {
-  .home-stat strong {
-    font-size: 13px;
+  .home-stats { gap: 8px; margin: 2px auto 14px; }
+
+  .home-stat {
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 11px;
+    padding: 10px 12px 10px 10px;
+    border-radius: 16px;
   }
 
-  .home-stat span {
-    font-size: 10px;
-  }
+  .home-stat-icon { width: 44px; height: 44px; border-radius: 14px; }
+  .home-stat-icon svg { width: 22px; height: 22px; }
+  .home-stat-text strong { font-family: 'DM Sans', sans-serif; font-size: 21px; font-weight: 800; line-height: 1.1; }
+  .home-stat-text span { font-family: 'DM Sans', sans-serif; font-size: 13px; color: var(--text-secondary); }
+  .home-stat-arrow { display: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .home-stat, .home-stat-arrow { transition: none; }
+  .home-stat:hover, .home-stat:hover .home-stat-arrow { transform: none; }
 }
 
 .home-projects {
@@ -601,12 +629,12 @@
     -webkit-line-clamp: 1;
   }
 
-  .home-recipe-copy span:not(.home-recipe-kicker):not(.home-recipe-score) {
+  .home-recipe-copy > span:not(.home-recipe-kicker):not(.home-recipe-score):not(.home-progress) {
     font-size: 11px;
   }
 }
 
-.home-recipe-copy span:not(.home-recipe-kicker):not(.home-recipe-score) {
+.home-recipe-copy > span:not(.home-recipe-kicker):not(.home-recipe-score):not(.home-progress) {
   color: var(--text-secondary);
   font-size: 12px;
   line-height: 1.25;
@@ -632,7 +660,9 @@
   border: 1px dashed var(--border);
   border-radius: 16px;
   color: var(--text-secondary);
-  background: color-mix(in srgb, var(--card-bg) 72%, transparent);
+  background: var(--home-surface);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
   text-align: center;
 }
 
@@ -738,4 +768,209 @@
     padding: 0 12px;
     font-size: 12px;
   }
+}
+
+/* Dashboard cards keep their own compact proportions, independent of Projects. */
+.home-project-card { height: 104px; min-height: 104px; overflow: hidden; flex-shrink: 0; }
+.home-project-card .home-recipe-copy { min-width: 0; gap: 2px; }
+.home-project-card .home-recipe-copy strong { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: block; }
+.home-project-card .home-recipe-copy > span:not(.home-progress) { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 640px) {
+  .home-project-card { height: 74px; min-height: 74px; }
+  .home-project-card .home-project-date { display: none; }
+  .home-project-card .home-recipe-copy { gap: 1px; }
+}
+
+.home-project-chooser {
+  width: min(380px, calc(100vw - 32px));
+  max-height: calc(100dvh - 48px);
+  box-sizing: border-box;
+  padding: 24px;
+  margin: auto;
+  overflow-y: auto;
+  border: 1px solid var(--border);
+  border-radius: 22px;
+  background: var(--card-bg);
+  color: var(--text-primary);
+  box-shadow: var(--shadow-lg);
+}
+.home-project-chooser::backdrop { background: rgba(20, 16, 27, .35); backdrop-filter: blur(4px); }
+.home-project-chooser > p { margin: 0 44px 6px 0; font-size: 12px; color: var(--text-secondary); }
+.home-project-chooser h2 { margin: 0 38px 20px 0; font: 700 24px/1.25 'Playfair Display', serif; overflow-wrap: anywhere; }
+.home-project-chooser-close { position: absolute; right: 12px; top: 12px; display: grid; place-items: center; width: 44px; height: 44px; border: 0; border-radius: 50%; background: transparent; color: var(--text-secondary); cursor: pointer; }
+.home-project-chooser-actions { display: grid; gap: 10px; }
+.home-project-chooser-actions button { display: flex; align-items: center; gap: 12px; min-height: 60px; padding: 12px 14px; border: 1px solid var(--border); border-radius: 14px; background: var(--bg-primary); color: var(--text-primary); text-align: left; font: 600 15px 'DM Sans', sans-serif; cursor: pointer; }
+.home-project-chooser-actions button span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.home-project-chooser-actions button svg { flex-shrink: 0; }
+.home-project-chooser-actions button:hover { border-color: var(--accent); background: var(--accent-muted); }
+.home-project-chooser :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+
+/* ── Readable surfaces ─────────────────────────────────────────────────────
+   Headings, counts and labels sit on cards so photo backgrounds never hide
+   them, matching Settings and Help. */
+.home-panel-head,
+.home-column-top {
+  border: 1px solid var(--border);
+  background: var(--home-surface);
+  box-shadow: var(--shadow-sm);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+}
+
+.home-panel-head {
+  margin-bottom: 12px;
+  padding: 14px 14px 12px;
+  border-radius: 20px;
+}
+
+.home-panel-head .home-segmented { margin-bottom: 0; }
+
+@media (max-width: 640px) {
+  .home-panel-head { margin-bottom: 10px; padding: 12px 10px 10px; border-radius: 18px; }
+  .home-panel-head .home-slider-top { padding-inline: 4px; }
+}
+
+@media (min-width: 1400px) {
+  .home-panel-head { display: none; }
+
+  .home-column-top {
+    align-items: center;
+    min-height: 66px;
+    padding: 12px 14px 12px 20px;
+    border-radius: 20px;
+  }
+
+  .home-column-top h2 {
+    min-width: 0;
+    font-size: clamp(24px, 1.9vw, 34px);
+    overflow-wrap: anywhere;
+  }
+}
+
+/* ── Milestone progress on active project cards ──────────────────────────── */
+.home-visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+.home-progress-count {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+  min-height: 19px;
+  padding: 0 8px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--accent) 13%, var(--card-bg));
+  color: var(--accent);
+  font-size: 11px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.home-progress-count.is-reached {
+  background: var(--accent);
+  color: var(--card-bg);
+}
+
+.home-progress {
+  --home-knot: 12px;
+  position: relative;
+  display: block;
+  flex-shrink: 0;
+  height: 6px;
+  margin: 5px calc(var(--home-knot) / 2) 3px 0;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--accent) 12%, var(--bg-secondary));
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.08);
+}
+
+/* The filled stretch reads like a strand of knitting: soft diagonal stitches
+   over a gradient that deepens towards the yarn ball. */
+.home-progress-fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: calc(var(--home-progress, 0) * 100%);
+  border-radius: inherit;
+  background:
+    repeating-linear-gradient(120deg, transparent 0 3px, rgba(255, 255, 255, 0.28) 3px 5px),
+    linear-gradient(90deg, color-mix(in srgb, var(--accent) 45%, var(--card-bg)), var(--accent));
+  animation: home-progress-grow 0.9s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+.home-progress-knot {
+  position: absolute;
+  top: 50%;
+  left: calc(var(--home-progress, 0) * 100%);
+  width: var(--home-knot);
+  height: var(--home-knot);
+  border: 2px solid var(--card-bg);
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+  background:
+    repeating-linear-gradient(55deg, transparent 0 2px, rgba(255, 255, 255, 0.4) 2px 3px),
+    radial-gradient(circle at 35% 30%, color-mix(in srgb, var(--accent) 45%, #fff), var(--accent) 72%);
+  box-shadow:
+    0 1px 3px rgba(0, 0, 0, 0.22),
+    0 0 0 3px color-mix(in srgb, var(--accent) 16%, transparent);
+  animation: home-progress-knot 0.9s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+.home-progress.is-reached .home-progress-fill {
+  background:
+    linear-gradient(100deg, transparent 30%, rgba(255, 255, 255, 0.55) 50%, transparent 70%) no-repeat,
+    repeating-linear-gradient(120deg, transparent 0 3px, rgba(255, 255, 255, 0.28) 3px 5px),
+    linear-gradient(90deg, color-mix(in srgb, var(--accent) 45%, var(--card-bg)), var(--accent));
+  background-size: 250% 100%, auto, auto;
+  animation:
+    home-progress-grow 0.9s cubic-bezier(0.2, 0.8, 0.2, 1) both,
+    home-progress-shine 1.6s ease-out 0.9s 1 both;
+}
+
+.home-progress.is-reached .home-progress-knot {
+  box-shadow:
+    0 1px 3px rgba(0, 0, 0, 0.22),
+    0 0 0 4px color-mix(in srgb, var(--accent) 26%, transparent);
+}
+
+@keyframes home-progress-grow { from { width: 0; } }
+@keyframes home-progress-knot { from { left: 0; } }
+@keyframes home-progress-shine {
+  from { background-position: 130% 0, 0 0, 0 0; }
+  to { background-position: -30% 0, 0 0, 0 0; }
+}
+
+.home-project-card.has-progress .home-recipe-copy { gap: 1px; }
+
+@media (max-width: 640px) {
+  .home-progress-count { min-height: 17px; padding: 0 6px; font-size: 10px; }
+  .home-progress { --home-knot: 10px; height: 5px; margin-top: 4px; margin-bottom: 2px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .home-progress-fill,
+  .home-progress-knot,
+  .home-progress.is-reached .home-progress-fill { animation: none; }
+}
+
+/* Phone and tablet hero: the logo and wordmark share one frosted card. */
+.home-brand-hero {
+  padding: 12px 22px 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: 26px;
+  background: var(--home-surface);
+  box-shadow: var(--shadow-sm);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+}
+
+@media (max-width: 640px) {
+  .home-brand-hero { margin-top: 14px; padding: 10px 18px 10px 10px; border-radius: 22px; }
+  .home-hero { min-height: 0; padding-bottom: 14px; }
 }

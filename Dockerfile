@@ -3,8 +3,8 @@
 # Stage 2: Final image — Python/uvicorn serves both API and React frontend directly.
 # No nginx — eliminates all nginx permission issues across different host UIDs.
 
-# The builder produces static assets and can run on the build host's architecture.
-FROM --platform=$BUILDPLATFORM node:24-alpine3.24@sha256:0a86784c21bbebb1d901d01fcfb06659da580c0d7e81a712d93e4fa2fb3a89f0 AS builder
+# The build stage produces static files, so Node can run on the builder's platform.
+FROM --platform=$BUILDPLATFORM node:24.24.0-alpine3.25@sha256:deb5d6677935319519001805859a80efb24b45a7e9e291f574809f3b938eba6f AS builder
 WORKDIR /app
 COPY app/frontend/package.json app/frontend/package-lock.json ./
 RUN npm ci --legacy-peer-deps
@@ -14,7 +14,7 @@ COPY app/frontend/ .
 # No external font downloads needed — they are included in node_modules.
 RUN npm run build
 
-FROM python:3.12-alpine3.24@sha256:c5ba3deef00c7758561a0f03c26f44f10589263d40e732b8748e0d1f38f6dd89
+FROM python:3.12.16-alpine3.25@sha256:3ed2b2d6f92e4b4fce1ae0ea0e6759f05799626387ec288962e947565ab7d3dc
 
 LABEL org.opencontainers.image.source="https://github.com/ZeetLex/knitting-library"
 
@@ -31,16 +31,20 @@ RUN apk upgrade --no-cache \
     libffi-dev
 
 WORKDIR /app/backend
+COPY LICENSE NOTICE /app/
 COPY app/backend/requirements.txt app/backend/requirements.lock ./
 
 # Install runtime libraries explicitly so removing build dependencies preserves them.
 # Remove build tooling rather than altering its vulnerability metadata.
-RUN apk add --no-cache libjpeg-turbo zlib libffi \
+# su-exec lets the entrypoint start the server as PUID:PGID.
+RUN apk add --no-cache libjpeg-turbo zlib libffi chromium font-noto su-exec \
     && pip install --no-cache-dir -r requirements.txt -c requirements.lock \
     && pip uninstall -y pip setuptools wheel \
     && apk del .build-deps
 
 COPY app/backend/ .
+# Precompile bytecode: a server running as PUID cannot write it under /app.
+RUN python -m compileall -q /app/backend
 # Copy frontend build — FastAPI's SPA middleware serves it directly
 COPY --from=builder /app/dist /app/frontend/build
 
@@ -52,6 +56,6 @@ RUN sed -i 's/\r//' /entrypoint.sh && chmod +x /entrypoint.sh
 
 EXPOSE 8080
 
-# Container runs as root so entrypoint.sh can chown /data and /logs on first run.
-# Uvicorn starts on port 8080 — no root privileges required.
+# The container starts as root so entrypoint.sh can chown /data and /logs, then
+# runs uvicorn as PUID:PGID when PUID is set. Port 8080 needs no root privileges.
 ENTRYPOINT ["/entrypoint.sh"]

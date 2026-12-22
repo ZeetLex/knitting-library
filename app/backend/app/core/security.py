@@ -11,7 +11,10 @@ def redact_access_log_url(record: logging.LogRecord) -> bool:
     if isinstance(record.args, tuple) and len(record.args) == 5 and isinstance(record.args[2], str):
         client, method, target, version, status = record.args
         path, separator, query = target.partition("?")
-        if separator and any(key.lower() in {"token", "challenge_token"} for key, _ in parse_qsl(query)):
+        if separator and (
+            path == "/api/auth/oidc/callback"
+            or any(key.lower() in {"token", "challenge_token"} for key, _ in parse_qsl(query))
+        ):
             record.args = client, method, path + "?[REDACTED]", version, status
     return True
 

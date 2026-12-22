@@ -9,23 +9,27 @@ The project started as a practical home tool: a private place to keep knitting p
 ## What It Does
 
 - Stores PDF patterns and scanned image recipes with generated thumbnails.
+- Imports DROPS patterns from a link as a PDF with charts and readable text, without AI.
 - Provides searchable recipe browsing, categories, tags, and project status filters.
 - Supports page annotations, recipe text versions, image cleanup tools, and per-recipe knitting tools for counters, increase/decrease calculations, and notes.
+- Offers optional AI-generated, size-aware knitting guides, with local LM Studio/Ollama endpoints, task overrides, source references, and background build progress. See the [guided knitting guide](docs/guided-knitting.md).
 - Tracks active and finished projects per user, with shared household visibility.
+- Provides a Projects tab for standalone or recipe-linked work, with dates, elapsed time, multiple yarns, size, needles, tags, and notes. Each project opens its own workspace with named counters, a round counter with checkpoints, row or round milestones, calculations, and notes. Milestone progress also shows on Home.
+- Lets you rate a recipe's quality, difficulty, and result when you finish a project.
 - Manages yarn and thread references, color variants, stock, needles, tools, and notions.
-- Includes user accounts, optional TOTP two-factor authentication, per-user appearance settings, and admin tools.
-- Offers the interface in English, Norwegian, Hungarian, French, German, and Spanish.
+- Includes user accounts, optional TOTP two-factor authentication, optional OpenID Connect single sign-on, per-user appearance settings, and admin tools.
+- Offers the interface in English, Norwegian, Hungarian, French, German, and Spanish, with a searchable in-app Help guide.
 - Runs locally with SQLite-backed storage in configurable data and log directories.
 
 ## Status
 
-Knitting Library is active beta software. It is used in real workflows, but interfaces and data workflows may still change. Keep regular backups of the `data/` folder, especially before updating.
+Knitting Library is released and in active development, with versioned releases on GitHub and Docker Hub. It is used in real workflows, and new features keep arriving. Keep regular backups of the `data/` folder, especially before updating.
 
-AI-assisted text recognition and diagram review are early beta features. Treat generated text as a draft and check it against the original pattern before relying on it.
+AI-assisted text recognition, diagram review, and Guided knitting are experimental. Treat generated text as a draft and check it against the original pattern before relying on it.
 
 ## Quick Start
 
-Requirements: Docker Desktop, Docker Engine, or another Docker-compatible host.
+Requirements: Docker Desktop, Docker Engine, or another Docker-compatible host. Images are published for `linux/amd64` and `linux/arm64`.
 
 From the folder containing `docker-compose.yml`:
 
@@ -35,7 +39,7 @@ docker compose up -d
 
 Open `http://localhost:3000` and create the first admin account. For an automated install, [configure the first admin at startup](GUIDE.md#automate-first-admin-setup). There are no default credentials.
 
-For Unraid, reverse proxy, fail2ban, backups, AI setup, and troubleshooting, see the [deployment and operations guide](GUIDE.md).
+Set `PUID` and `PGID` to the user and group that should own `data/` and `logs/`; the server then runs as that user instead of root. For Unraid, reverse proxy (including serving under a path such as `/knitting`), fail2ban, backups, AI setup, and troubleshooting, see the [deployment and operations guide](GUIDE.md).
 
 ## Storage
 
@@ -69,7 +73,11 @@ Existing Docker deployments keep their current defaults. See [Running without Do
 
 ## Mail Configuration
 
-Admins can configure SMTP under **Settings -> Admin -> Mail Server**. Deployments such as YunoHost can instead provide `KNITTING_MAIL_*` environment variables; supplied values override the matching admin settings and appear read-only in the interface. SMTP supports unencrypted trusted/local connections, STARTTLS, and implicit SSL/TLS. See [Mail configuration](GUIDE.md#mail-configuration) for the complete variable reference and examples.
+Admins can configure SMTP under **Settings → Administration → Mail Server**. Deployments such as YunoHost can instead provide `KNITTING_MAIL_*` environment variables; supplied values override the matching admin settings and appear read-only in the interface. SMTP supports unencrypted trusted/local connections, STARTTLS, and implicit SSL/TLS. See [Mail configuration](GUIDE.md#mail-configuration) for the complete variable reference and examples.
+
+## Single Sign-On
+
+Knitting Library supports OpenID Connect with providers such as Authentik, Authelia, and Pocket ID. Admins set it up under **Settings → Security & sign-in**, can link existing accounts, and can choose to create accounts on first sign-in. See [Configure OIDC single sign-on](docs/oidc.md) for provider settings and account linking.
 
 ## Recover a User Password
 
@@ -91,18 +99,24 @@ These measures were implemented in good faith, but the project has not had a pro
 
 ## Screenshots
 
+> **New screenshots are pending.** The images below show an earlier version of the interface, before the Projects tab, the new Home screen, and the redesigned Settings.
+
 | Desktop | Mobile |
 |---|---|
-| ![Desktop home dashboard](screenshots/1_desktop_home.png) | ![Mobile home dashboard](screenshots/1_mobile_home.png) |
-| ![Desktop recipe library](screenshots/2_desktop_recipelibrary.png) | ![Mobile recipe library](screenshots/2_mobile_recipelibrary.png) |
-| ![Desktop statistics dashboard](screenshots/3_desktop_statistics.png) | ![Mobile settings](screenshots/3_mobile_settings.png) |
+| ![Desktop home dashboard, earlier version](screenshots/1_desktop_home.png) | ![Mobile home dashboard, earlier version](screenshots/1_mobile_home.png) |
+| ![Desktop recipe library, earlier version](screenshots/2_desktop_recipelibrary.png) | ![Mobile recipe library, earlier version](screenshots/2_mobile_recipelibrary.png) |
+| ![Desktop statistics dashboard, earlier version](screenshots/3_desktop_statistics.png) | ![Mobile settings, earlier version](screenshots/3_mobile_settings.png) |
 
-![Desktop settings](screenshots/4_desktop_settings.png)
+![Desktop settings, earlier version](screenshots/4_desktop_settings.png)
 
 ## Documentation
 
 - [Deployment and operations guide](GUIDE.md)
-- [Changelog](CHANGELOG.md)
+- [OIDC single sign-on](docs/oidc.md)
+- [Guided knitting and local AI](docs/guided-knitting.md)
+- [Release notes](https://github.com/ZeetLex/knitting-library/releases)
+- [Security policy](SECURITY.md)
+- [Contributing](CONTRIBUTING.md)
 - [Code of conduct](CODE_OF_CONDUCT.md)
 
 ## Tech Stack

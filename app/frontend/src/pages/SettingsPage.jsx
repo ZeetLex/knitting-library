@@ -1,15 +1,23 @@
 /**
- * SettingsPage.js
- * User settings (appearance, account, data) + admin panel (users, logs, mail, 2FA).
- * Admin sections are only rendered when user.is_admin === true.
+ * SettingsPage.jsx
+ * User settings (appearance, account) + admin panel (users, security, mail, AI,
+ * recipe PDFs, data, logs, release notes). Admin sections are only rendered
+ * when user.is_admin === true.
+ *
+ * Layout: one navigation list that is a sticky sidebar on wide containers and a
+ * full-width index on narrow ones; each section is a header plus card groups
+ * built from the primitives in components/settings/SettingsUI.
  */
 
 import React, { useState, useEffect, useRef, useCallback } from 'react';
+import ReactMarkdown from 'react-markdown';
+import remarkGfm from 'remark-gfm';
 import {
-  Sun, Moon, Globe, Lock, Users, Plus, Trash2, KeyRound, X,
-  ChevronLeft, ChevronRight, Download, LogOut, Terminal, Mail, ShieldCheck,
-  RefreshCw, Send, CheckCircle, XCircle, Smartphone, Megaphone,
-  Pencil, AtSign, Palette, Bot, ExternalLink, Github, ImagePlus, RotateCcw, FileText,
+  Sun, Moon, Lock, Users, Plus, Trash2, KeyRound, X,
+  ChevronLeft, ChevronRight, ChevronDown, Download, LogOut, Terminal, Mail, ShieldCheck,
+  RefreshCw, Send, CheckCircle2, XCircle, Smartphone, Megaphone, Palette,
+  Pencil, AtSign, Bot, ExternalLink, Github, ImagePlus, RotateCcw, FileText,
+  UserRound, Database, Info, Fingerprint,
 } from 'lucide-react';
 import { CURRENCIES, useApp } from '../utils/AppContext';
 import { getLanguageLocale, LANGUAGE_OPTIONS } from '../utils/translations';
@@ -24,107 +32,149 @@ import {
   startPdfMigration, fetchPdfMigrationStatus, cancelPdfMigration,
   fetchFormattedPrompt,
 } from '../utils/api';
+import AITaskSettings from '../guided/AITaskSettings';
 import TranscriptionControls, { supportsNoReasoning } from '../components/TranscriptionControls';
-import './SettingsPage.css';
 import ChatGPTConnectionPanel from '../components/ChatGPTConnectionPanel';
+import { OidcAccountSettings, OidcAdminSettings } from '../components/OidcSettings';
+import {
+  SectionHeader, Card, Row, Switch, Segmented, Chips, Notice, StatusNotice, Pill, Field, LoadingBlock,
+} from '../components/settings/SettingsUI';
+import './SettingsPage.css';
 
-export default function SettingsPage({ onBack }) {
+export default function SettingsPage({ onBack, oidcResult }) {
   const { user, t } = useApp();
-  const [activeSection, setActiveSection] = useState('appearance');
-  const [mobileSectionOpen, setMobileSectionOpen] = useState(false);
+  const [activeSection, setActiveSection] = useState(oidcResult ? 'account' : 'appearance');
+  const [sectionOpen, setSectionOpen] = useState(Boolean(oidcResult));
+  const mainRef = useRef(null);
 
-  const navItems = [
-    { id: 'appearance', icon: <Sun size={18} />,        label: t('appearance'), sub: t('settingsAppearanceSub') },
-    { id: 'account',    icon: <Lock size={18} />,       label: t('account'), sub: t('settingsAccountSub') },
-    ...(user?.is_admin ? [
-      { id: 'data',          icon: <Download size={18} />,   label: t('dataSection'), sub: t('settingsDataSub') },
-      { id: 'users',         icon: <Users size={18} />,       label: t('userManagement'), sub: t('settingsUsersSub'), adminDivider: true },
-      { id: 'logs',          icon: <Terminal size={18} />,    label: t('adminLogs'), sub: t('settingsLogsSub') },
-      { id: 'mail',          icon: <Mail size={18} />,        label: t('adminMail'), sub: t('settingsMailSub') },
-      { id: 'ai',            icon: <Bot size={18} />,         label: t('adminAI'), sub: t('settingsAISub') },
-      { id: 'recipes',       icon: <FileText size={18} />,    label: t('adminRecipes'), sub: t('settingsRecipesSub') },
-      { id: 'twofa',         icon: <ShieldCheck size={18} />, label: t('admin2FA'), sub: t('settingsTwoFASub') },
-      { id: 'announcements', icon: <Megaphone size={18} />,   label: t('updateNotes'), sub: t('settingsAnnouncementsSub') },
-    ] : []),
+  const groups = [
+    {
+      id: 'personal',
+      label: t('settingsPersonal'),
+      items: [
+        { id: 'appearance', icon: <Palette size={18} />, label: t('appearance'), sub: t('settingsAppearanceSub') },
+        { id: 'account', icon: <UserRound size={18} />, label: t('account'), sub: t('settingsAccountSub') },
+      ],
+    },
+    ...(user?.is_admin ? [{
+      id: 'admin',
+      label: t('settingsAdministration'),
+      items: [
+        { id: 'users', icon: <Users size={18} />, label: t('userManagement'), sub: t('settingsUsersSub') },
+        { id: 'twofa', icon: <ShieldCheck size={18} />, label: t('settingsSecurity'), sub: t('settingsSecuritySub'), description: t('settingsSecuritySub') },
+        { id: 'mail', icon: <Mail size={18} />, label: t('adminMail'), sub: t('settingsMailSub'), description: t('mailDesc') },
+        { id: 'ai', icon: <Bot size={18} />, label: t('adminAI'), sub: t('settingsAISub'), description: t('aiDesc') },
+        { id: 'recipes', icon: <FileText size={18} />, label: t('adminRecipes'), sub: t('settingsRecipesSub'), description: t('adminRecipesDesc') },
+        { id: 'data', icon: <Database size={18} />, label: t('dataSection'), sub: t('settingsDataSub') },
+        { id: 'logs', icon: <Terminal size={18} />, label: t('adminLogs'), sub: t('settingsLogsSub') },
+        { id: 'announcements', icon: <Megaphone size={18} />, label: t('updateNotes'), sub: t('settingsAnnouncementsSub'), description: t('githubReleaseNotesSub') },
+      ],
+    }] : []),
   ];
-  const activeItem = navItems.find(item => item.id === activeSection);
+  const allItems = groups.flatMap(group => group.items);
+  const activeItem = allItems.find(item => item.id === activeSection) || allItems[0];
+
   const openSection = (id) => {
     setActiveSection(id);
-    setMobileSectionOpen(true);
+    setSectionOpen(true);
+    // On narrow screens the section replaces the index; start it at the top.
+    requestAnimationFrame(() => {
+      if (mainRef.current && mainRef.current.getBoundingClientRect().top < 0) {
+        mainRef.current.scrollIntoView({ block: 'start' });
+      }
+    });
   };
   const handleTopBack = () => {
-    if (mobileSectionOpen) {
-      setMobileSectionOpen(false);
+    if (sectionOpen) {
+      setSectionOpen(false);
       return;
     }
     onBack();
   };
 
+  const sectionProps = { item: activeItem };
+
   return (
-    <div className={`settings-page ${mobileSectionOpen ? 'settings-page--section-open' : ''}`}>
-      <div className="settings-topbar">
-        <button className="settings-back" onClick={handleTopBack}>
-          <ChevronLeft size={20} />
-          <span>{mobileSectionOpen ? t('settings') : t('backToLibrary')}</span>
-        </button>
-        <h2 className="settings-title">{mobileSectionOpen ? activeItem?.label : t('settings')}</h2>
-        <div style={{ width: 80 }} />
-      </div>
+    <div className={`settings-page ${sectionOpen ? 'settings-page--section-open' : ''}`}>
+      <div className="st-layout">
+        <header className="st-topbar">
+          <button type="button" className="st-topbar-back" onClick={handleTopBack}>
+            <ChevronLeft size={20} />
+            <span>{sectionOpen ? t('settings') : t('backToLibrary')}</span>
+          </button>
+          <h1 className="st-topbar-title">{sectionOpen ? activeItem?.label : t('settings')}</h1>
+        </header>
 
-      <div className="settings-body">
-        <div className="settings-mobile-index">
-          {navItems.map((item) => (
-            <React.Fragment key={item.id}>
-              {item.adminDivider && (
-                <div className="settings-mobile-divider">{t('adminPanel')}</div>
-              )}
-              <button className="settings-mobile-row" onClick={() => openSection(item.id)}>
-                <span className="settings-mobile-row-icon">{item.icon}</span>
-                <span className="settings-mobile-row-copy">
-                  <span>{item.label}</span>
-                  <small>{item.sub}</small>
-                </span>
-                <ChevronRight size={18} />
-              </button>
-            </React.Fragment>
-          ))}
-        </div>
+        <aside className="st-sidebar">
+          <div className="st-sidebar-head">
+            <button type="button" className="st-back-link" onClick={onBack}>
+              <ChevronLeft size={16} />{t('backToLibrary')}
+            </button>
+            <h1 className="st-page-title">{t('settings')}</h1>
+            <p className="st-page-sub">{t('settingsSubtitle')}</p>
+          </div>
+          <div className="st-identity">
+            <span className="st-avatar" aria-hidden="true">{user?.username?.[0]?.toUpperCase()}</span>
+            <span className="st-identity-copy">
+              <strong>{user?.username}</strong>
+              <small>{user?.is_admin ? t('admin') : t('member')}</small>
+            </span>
+          </div>
+          <nav className="st-nav" aria-label={t('settings')}>
+            {groups.map(group => (
+              <div key={group.id} className="st-nav-group">
+                {(groups.length > 1) && <p className="st-nav-label">{group.label}</p>}
+                <ul>
+                  {group.items.map(item => (
+                    <li key={item.id}>
+                      <button
+                        type="button"
+                        className={`st-nav-item ${activeSection === item.id ? 'is-active' : ''}`}
+                        aria-current={activeSection === item.id ? 'page' : undefined}
+                        onClick={() => openSection(item.id)}
+                      >
+                        <span className="st-nav-icon">{item.icon}</span>
+                        <span className="st-nav-text">
+                          <span>{item.label}</span>
+                          <small>{item.sub}</small>
+                        </span>
+                        <ChevronRight className="st-nav-chevron" size={18} aria-hidden="true" />
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ))}
+          </nav>
+        </aside>
 
-        <nav className="settings-nav">
-          {navItems.map((item, i) => (
-            <React.Fragment key={item.id}>
-              {item.adminDivider && (
-                <div className="settings-nav-divider">
-                  <span>{t('adminPanel')}</span>
-                </div>
-              )}
-              <button
-                className={`settings-nav-btn ${activeSection === item.id ? 'active' : ''}`}
-                onClick={() => setActiveSection(item.id)}
-              >
-                {item.icon}
-                <span>{item.label}</span>
-              </button>
-            </React.Fragment>
-          ))}
-        </nav>
-
-        <div className="settings-content">
-          {activeSection === 'appearance' && <AppearanceSection />}
-          {activeSection === 'account'    && <AccountSection />}
-          {user?.is_admin && activeSection === 'data'          && <DataSection />}
-          {user?.is_admin && activeSection === 'users'         && <UsersSection />}
-          {user?.is_admin && activeSection === 'logs'          && <LogsSection />}
-          {user?.is_admin && activeSection === 'mail'          && <MailSection />}
-          {user?.is_admin && activeSection === 'ai'            && <AISection />}
-          {user?.is_admin && activeSection === 'recipes'       && <RecipesSection />}
-          {user?.is_admin && activeSection === 'twofa'         && <TwoFASection />}
-          {user?.is_admin && activeSection === 'announcements' && <AnnouncementsSection />}
-        </div>
+        <main className="st-main" ref={mainRef} aria-label={activeItem?.label}>
+          {activeSection === 'appearance' && <AppearanceSection {...sectionProps} />}
+          {activeSection === 'account' && <AccountSection {...sectionProps} oidcResult={oidcResult} />}
+          {user?.is_admin && activeSection === 'data' && <DataSection {...sectionProps} />}
+          {user?.is_admin && activeSection === 'users' && <UsersSection {...sectionProps} />}
+          {user?.is_admin && activeSection === 'logs' && <LogsSection {...sectionProps} />}
+          {user?.is_admin && activeSection === 'mail' && <MailSection {...sectionProps} />}
+          {user?.is_admin && activeSection === 'ai' && <AISection {...sectionProps} />}
+          {user?.is_admin && activeSection === 'recipes' && <RecipesSection {...sectionProps} />}
+          {user?.is_admin && activeSection === 'twofa' && <SecuritySection {...sectionProps} />}
+          {user?.is_admin && activeSection === 'announcements' && <AnnouncementsSection {...sectionProps} />}
+        </main>
       </div>
     </div>
   );
 }
+
+function SectionShell({ item, actions, meta, children }) {
+  return (
+    <div className="st-section">
+      <SectionHeader icon={item?.icon} title={item?.label} description={item?.description || item?.sub} meta={meta} actions={actions} />
+      {children}
+    </div>
+  );
+}
+
+const loadingLabel = (t) => `${t('loading')}…`;
 
 /* ─── Appearance Section ──────────────────────────────────────────────────── */
 
@@ -153,24 +203,31 @@ function normalizeBackgroundId(id) {
   return id;
 }
 
-function ThemeSwatch({ themeData, isSelected, isDark, onClick }) {
+function ThemeSwatch({ themeData, label, isSelected, isDark, onClick }) {
   const bg     = isDark ? themeData.bgDark     : themeData.bg;
   const card   = isDark ? themeData.cardDark   : themeData.card;
   const accent = isDark ? themeData.accentDark : themeData.accent;
   const fc     = isDark ? themeData.flowerColourDark : themeData.flowerColour;
 
   return (
-    <button className={`theme-swatch ${isSelected ? 'selected' : ''}`} onClick={onClick} aria-label={themeData.id}>
-      <div className="swatch-preview" style={{ background: bg }}>
-        <div className="swatch-header" style={{ background: card, borderBottom: `1px solid ${accent}22` }}>
-          <div className="swatch-dot" style={{ background: accent }} />
-          <div className="swatch-line short" style={{ background: accent + '55' }} />
-        </div>
-        <div className="swatch-grid">
-          {[0,1,2,3].map(i => (
-            <div key={i} className="swatch-card" style={{ background: card, boxShadow: `0 1px 4px ${accent}22` }}>
+    <button
+      type="button"
+      role="radio"
+      aria-checked={isSelected}
+      className={`theme-swatch ${isSelected ? 'selected' : ''}`}
+      onClick={onClick}
+      style={{ '--swatch-accent': accent }}
+    >
+      <span className="swatch-preview" style={{ background: bg }}>
+        <span className="swatch-header" style={{ background: card, borderBottom: `1px solid ${accent}22` }}>
+          <span className="swatch-dot" style={{ background: accent }} />
+          <span className="swatch-line short" style={{ background: accent + '55' }} />
+        </span>
+        <span className="swatch-grid">
+          {[0, 1, 2, 3].map(i => (
+            <span key={i} className="swatch-card" style={{ background: card, boxShadow: `0 1px 4px ${accent}22` }}>
               {i === 0 && (
-                <svg viewBox="0 0 20 20" width="14" height="14" style={{ margin: '2px auto', display: 'block' }}>
+                <svg viewBox="0 0 20 20" width="14" height="14" style={{ margin: '2px auto', display: 'block' }} aria-hidden="true">
                   <circle cx="10" cy="10" r="3" fill={fc} opacity="0.9" />
                   <circle cx="10" cy="4"  r="2.5" fill={fc} opacity="0.55" />
                   <circle cx="10" cy="16" r="2.5" fill={fc} opacity="0.55" />
@@ -178,20 +235,21 @@ function ThemeSwatch({ themeData, isSelected, isDark, onClick }) {
                   <circle cx="16" cy="10" r="2.5" fill={fc} opacity="0.55" />
                 </svg>
               )}
-              <div className="swatch-line" style={{ background: accent + '33', marginTop: i === 0 ? 2 : 6 }} />
-              <div className="swatch-line short" style={{ background: accent + '22' }} />
-            </div>
+              <span className="swatch-line" style={{ background: accent + '33', marginTop: i === 0 ? 2 : 6 }} />
+              <span className="swatch-line short" style={{ background: accent + '22' }} />
+            </span>
           ))}
-        </div>
-        <div className="swatch-accent-bar" style={{ background: accent }} />
-      </div>
+        </span>
+        <span className="swatch-accent-bar" style={{ background: accent }} />
+      </span>
       {isSelected && (
-        <div className="swatch-check" style={{ background: accent }}>
+        <span className="swatch-check" style={{ background: accent }} aria-hidden="true">
           <svg viewBox="0 0 12 12" width="10" height="10">
-            <polyline points="2,6 5,9 10,3" fill="none" stroke="#fff" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
+            <polyline points="2,6 5,9 10,3" fill="none" stroke="#fff" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
           </svg>
-        </div>
+        </span>
       )}
+      <span className="swatch-label">{label}</span>
     </button>
   );
 }
@@ -200,30 +258,20 @@ function BackgroundSwatch({ backgroundData, isSelected, onClick }) {
   const { t } = useApp();
   return (
     <button
+      type="button"
+      role="radio"
+      aria-checked={isSelected}
       className={`background-swatch background-swatch--${backgroundData.id} ${isSelected ? 'selected' : ''}`}
       onClick={onClick}
-      aria-label={t(backgroundData.labelKey)}
     >
-      <span className="background-swatch-preview" />
+      <span className="background-swatch-preview">
+        {isSelected && <span className="background-swatch-check"><CheckCircle2 size={18} /></span>}
+      </span>
       <span className="background-swatch-copy">
         <strong>{t(backgroundData.labelKey)}</strong>
         <small>{t(backgroundData.subKey)}</small>
       </span>
-      {isSelected && <span className="background-swatch-check"><CheckCircle size={18} /></span>}
     </button>
-  );
-}
-
-function AppearancePickerHeader({ title, onBack }) {
-  const { t } = useApp();
-  return (
-    <div className="appearance-picker-header">
-      <button className="appearance-picker-back" onClick={onBack}>
-        <ChevronLeft size={18} />
-        <span>{t('appearance')}</span>
-      </button>
-      <h4>{title}</h4>
-    </div>
   );
 }
 
@@ -320,7 +368,7 @@ function IconCropModal({ sourceUrl, onCancel, onSave, saving }) {
       <div className="branding-crop-modal">
         <div className="branding-crop-heading">
           <h4 id="branding-crop-title">{t('brandingCropTitle')}</h4>
-          <button className="modal-close" onClick={onCancel} aria-label={t('cancel')}><X size={18} /></button>
+          <button type="button" className="modal-close" onClick={onCancel} aria-label={t('cancel')}><X size={18} /></button>
         </div>
         <p className="settings-row-sub">{t('brandingCropSub')}</p>
         <div
@@ -357,9 +405,9 @@ function IconCropModal({ sourceUrl, onCancel, onSave, saving }) {
             onChange={event => setZoom(Number(event.target.value))}
           />
         </label>
-        <div className="branding-actions">
-          <button className="btn-secondary" onClick={onCancel} disabled={saving}>{t('cancel')}</button>
-          <button className="btn-primary" onClick={createCrop} disabled={saving}>
+        <div className="branding-actions branding-actions--end">
+          <button type="button" className="btn-secondary" onClick={onCancel} disabled={saving}>{t('cancel')}</button>
+          <button type="button" className="btn-primary" onClick={createCrop} disabled={saving}>
             {saving ? t('brandingSaving') : t('brandingUseIcon')}
           </button>
         </div>
@@ -434,68 +482,74 @@ function BrandingSettings() {
     }
   };
 
-  return (
-    <div className="branding-settings-card">
-      <div className="settings-row-info">
-        <p className="settings-row-label">{t('brandingTitle')}</p>
-        <p className="settings-row-sub">{t('brandingSub')}</p>
-      </div>
-      <div className="branding-title-row">
-        <input
-          className="form-input"
-          value={title}
-          maxLength={60}
-          onChange={event => setTitle(event.target.value)}
-          aria-label={t('brandingAppTitle')}
-        />
-        <button
-          className="btn-primary"
-          disabled={saving || !title.trim() || title.trim() === branding.title}
-          onClick={() => run(() => saveBrandingTitle(title), 'titleSaved')}
-        >
-          {saving ? t('brandingSaving') : t('save')}
-        </button>
-        <button
-          className="btn-secondary"
-          disabled={saving || !branding.has_custom_title}
-          onClick={() => run(() => saveBrandingTitle(''), 'titleReset')}
-        >
-          {t('reset')}
-        </button>
-      </div>
+  const titleChanged = title.trim() && title.trim() !== branding.title;
 
-      <div className="branding-icon-editor">
-        <img src={branding.icon_url} alt={t('brandingIconPreview')} />
-        <div className="branding-icon-copy">
-          <strong>{t('brandingAppIcon')}</strong>
-          <small>{t('brandingIconSub')}</small>
-          <div className="branding-actions">
-            <input ref={fileRef} type="file" accept="image/png,image/jpeg,image/webp" hidden onChange={chooseFile} />
-            <button className="btn-secondary" onClick={() => fileRef.current?.click()} disabled={saving}>
-              <ImagePlus size={16} /> {t('brandingChooseImage')}
-            </button>
-            <button
-              className="btn-secondary"
-              onClick={() => run(deleteBrandingIcon, 'iconReset')}
-              disabled={saving || !branding.has_custom_icon}
-            >
-              <RotateCcw size={16} /> {t('reset')}
-            </button>
+  return (
+    <Card
+      id="branding"
+      title={t('brandingTitle')}
+      description={t('brandingSub')}
+      actions={(branding.has_custom_title || branding.has_custom_icon) && (
+        <button type="button" className="st-link-btn" disabled={saving} onClick={() => run(resetBranding, 'brandingReset')}>
+          <RotateCcw size={14} />{t('brandingResetAll')}
+        </button>
+      )}
+    >
+      <div className="branding-layout">
+        <div className="branding-icon-tile">
+          <img src={branding.icon_url} alt={t('brandingIconPreview')} />
+        </div>
+        <div className="branding-fields">
+          <Field label={t('brandingAppTitle')} htmlFor="branding-title">
+            <div className="st-inline-form">
+              <input
+                id="branding-title"
+                className="form-input"
+                value={title}
+                maxLength={60}
+                onChange={event => setTitle(event.target.value)}
+              />
+              <button
+                type="button"
+                className="btn-primary"
+                disabled={saving || !titleChanged}
+                onClick={() => run(() => saveBrandingTitle(title), 'titleSaved')}
+              >
+                {saving ? t('brandingSaving') : t('save')}
+              </button>
+              {branding.has_custom_title && (
+                <button
+                  type="button"
+                  className="btn-secondary"
+                  disabled={saving}
+                  onClick={() => run(() => saveBrandingTitle(''), 'titleReset')}
+                >
+                  {t('reset')}
+                </button>
+              )}
+            </div>
+          </Field>
+          <div className="branding-icon-row">
+            <div className="st-row-text">
+              <span className="st-row-label">{t('brandingAppIcon')}</span>
+              <span className="st-row-desc">{t('brandingIconSub')}</span>
+            </div>
+            <div className="branding-actions">
+              <input ref={fileRef} type="file" accept="image/png,image/jpeg,image/webp" hidden onChange={chooseFile} />
+              <button type="button" className="btn-secondary btn-icon-label" onClick={() => fileRef.current?.click()} disabled={saving}>
+                <ImagePlus size={16} /> {t('brandingChooseImage')}
+              </button>
+              {branding.has_custom_icon && (
+                <button type="button" className="btn-secondary btn-icon-label" onClick={() => run(deleteBrandingIcon, 'iconReset')} disabled={saving}>
+                  <RotateCcw size={16} /> {t('reset')}
+                </button>
+              )}
+            </div>
           </div>
         </div>
       </div>
-
-      {(branding.has_custom_title || branding.has_custom_icon) && (
-        <button
-          className="branding-reset-all"
-          disabled={saving}
-          onClick={() => run(resetBranding, 'brandingReset')}
-        >
-          {t('brandingResetAll')}
-        </button>
-      )}
-      {status && !status.startsWith('error:') && <p className="status-success">{t(status)}</p>}
-      {status.startsWith('error:') && <p className="status-error">{status.slice(6)}</p>}
+      {status && !status.startsWith('error:') && <Notice tone="success">{t(status)}</Notice>}
+      {status.startsWith('error:') && <Notice tone="error">{status.slice(6)}</Notice>}
 
       {cropUrl && (
         <IconCropModal
@@ -505,104 +559,53 @@ function BrandingSettings() {
           onSave={saveIcon}
         />
       )}
-    </div>
+    </Card>
   );
 }
 
-function AppearanceSection() {
+function AppearanceSection({ item }) {
   const { user, theme, colourTheme, background, language, currency, t, updateSettings } = useApp();
-  const [mobilePicker, setMobilePicker] = useState(null);
   const normalizedBackground = normalizeBackgroundId(background);
-  const selectedTheme = COLOUR_THEMES.find(ct => ct.id === colourTheme) || COLOUR_THEMES[0];
-  const selectedBackground = BACKGROUNDS.find(bg => bg.id === normalizedBackground) || BACKGROUNDS[0];
   const saveTheme = (nextColourTheme) => updateSettings(theme, language, currency, nextColourTheme, background);
   const saveBackground = (nextBackground) => updateSettings(theme, language, currency, colourTheme, nextBackground);
-
-  if (mobilePicker === 'themes') {
-    return (
-      <div className="settings-section appearance-picker-page">
-        <AppearancePickerHeader title={t('colourTheme')} onBack={() => setMobilePicker(null)} />
-        <div className="theme-swatch-grid theme-swatch-grid--picker">
-          {COLOUR_THEMES.map(ct => (
-            <div key={ct.id} className="theme-swatch-wrap">
-              <ThemeSwatch
-                themeData={ct}
-                isSelected={colourTheme === ct.id}
-                isDark={theme === 'dark'}
-                onClick={() => saveTheme(ct.id)}
-              />
-              <span className="swatch-label">{t(ct.labelKey)}</span>
-            </div>
-          ))}
-        </div>
-      </div>
-    );
-  }
-
-  if (mobilePicker === 'backgrounds') {
-    return (
-      <div className="settings-section appearance-picker-page">
-        <AppearancePickerHeader title={t('backgroundSection')} onBack={() => setMobilePicker(null)} />
-        <div className="background-swatch-grid">
-          {BACKGROUNDS.map(bg => (
-            <BackgroundSwatch
-              key={bg.id}
-              backgroundData={bg}
-              isSelected={normalizedBackground === bg.id}
-              onClick={() => saveBackground(bg.id)}
-            />
-          ))}
-        </div>
-      </div>
-    );
-  }
+  const saveMode = (mode) => updateSettings(mode, language, currency, colourTheme, background);
 
   return (
-    <div className="settings-section">
-      <h3 className="section-heading">{t('appearance')}</h3>
+    <SectionShell item={item}>
       {user?.is_admin && <BrandingSettings />}
 
-      <div className="appearance-mobile-options">
-        <button className="appearance-option-row" onClick={() => setMobilePicker('themes')}>
-          <span className="appearance-option-icon"><Palette size={19} /></span>
-          <span className="appearance-option-copy">
-            <span>{t('colourTheme')}</span>
-            <small>{t(selectedTheme.labelKey)}</small>
-          </span>
-          <ChevronRight size={18} />
-        </button>
-        <button className="appearance-option-row" onClick={() => setMobilePicker('backgrounds')}>
-          <span className={`appearance-background-mini background-swatch--${selectedBackground.id}`} />
-          <span className="appearance-option-copy">
-            <span>{t('backgroundSection')}</span>
-            <small>{t(selectedBackground.labelKey)}</small>
-          </span>
-          <ChevronRight size={18} />
-        </button>
-      </div>
-
-      <div className="settings-row settings-row--column appearance-desktop-options">
-        <div className="settings-row-info">
-          <p className="settings-row-label">{t('colourTheme')}</p>
-          <p className="settings-row-sub">{t('colourThemeSub')}</p>
-        </div>
-        <div className="theme-swatch-grid">
+      <Card
+        id="colour-theme"
+        title={t('colourTheme')}
+        description={t('colourThemeSub')}
+        actions={(
+          <Segmented
+            label={t('settingsAppearanceMode')}
+            value={theme === 'dark' ? 'dark' : 'light'}
+            onChange={saveMode}
+            options={[
+              { value: 'light', label: t('lightMode'), icon: <Sun size={15} /> },
+              { value: 'dark', label: t('darkMode'), icon: <Moon size={15} /> },
+            ]}
+          />
+        )}
+      >
+        <div className="theme-swatch-grid" role="radiogroup" aria-label={t('colourTheme')}>
           {COLOUR_THEMES.map(ct => (
-            <div key={ct.id} className="theme-swatch-wrap">
-              <ThemeSwatch themeData={ct} isSelected={colourTheme === ct.id} isDark={theme === 'dark'}
-                onClick={() => saveTheme(ct.id)} />
-              <span className="swatch-label">{t(ct.labelKey)}</span>
-            </div>
+            <ThemeSwatch
+              key={ct.id}
+              themeData={ct}
+              label={t(ct.labelKey)}
+              isSelected={colourTheme === ct.id}
+              isDark={theme === 'dark'}
+              onClick={() => saveTheme(ct.id)}
+            />
           ))}
         </div>
-      </div>
+      </Card>
 
-      <div className="settings-row settings-row--column appearance-desktop-options">
-        <div className="settings-row-info">
-          <p className="settings-row-label">{t('backgroundSection')}</p>
-          <p className="settings-row-sub">{t('backgroundSectionSub')}</p>
-        </div>
-        <div className="background-swatch-grid">
+      <Card id="background" title={t('backgroundSection')} description={t('backgroundSectionSub')}>
+        <div className="background-swatch-grid" role="radiogroup" aria-label={t('backgroundSection')}>
           {BACKGROUNDS.map(bg => (
             <BackgroundSwatch
               key={bg.id}
@@ -612,53 +615,44 @@ function AppearanceSection() {
             />
           ))}
         </div>
-      </div>
+      </Card>
 
-      <div className="settings-row">
-        <div className="settings-row-info">
-          <p className="settings-row-label">{t('darkMode')}</p>
-          <p className="settings-row-sub">{theme === 'dark' ? t('darkMode') : t('lightMode')}</p>
-        </div>
-        <button className={`theme-toggle ${theme === 'dark' ? 'dark' : ''}`}
-          onClick={() => updateSettings(theme === 'dark' ? 'light' : 'dark', language, currency, colourTheme, background)}>
-          <span className="theme-toggle-knob">{theme === 'dark' ? <Moon size={14} /> : <Sun size={14} />}</span>
-        </button>
-      </div>
-      <div className="settings-row">
-        <div className="settings-row-info"><p className="settings-row-label">{t('language')}</p></div>
-        <div className="lang-switcher">
-          {LANGUAGE_OPTIONS.map(option => (
-            <button
-              key={option.code}
-              className={`lang-btn ${language === option.code ? 'active' : ''}`}
-              onClick={() => updateSettings(theme, option.code, currency, colourTheme, background)}
-            >
-              {option.flag} {option.nativeName}
-            </button>
-          ))}
-        </div>
-      </div>
-      <div className="settings-row">
-        <div className="settings-row-info">
-          <p className="settings-row-label">{t('currency')}</p>
-          <p className="settings-row-sub">{t('currencySub')}</p>
-        </div>
-        <div className="lang-switcher">
-          {CURRENCIES.map(c => (
-            <button key={c.code} className={`lang-btn ${currency === c.code ? 'active' : ''}`}
-              onClick={() => updateSettings(theme, language, c.code, colourTheme, background)}>
-              {c.label.split(' — ')[0]} {c.code}
-            </button>
-          ))}
-        </div>
-      </div>
-    </div>
+      <Card id="language-region" title={t('settingsLanguageRegion')} description={t('settingsLanguageRegionSub')}>
+        <Row label={t('language')} stacked>
+          <Chips
+            label={t('language')}
+            value={language}
+            onChange={code => updateSettings(theme, code, currency, colourTheme, background)}
+            options={LANGUAGE_OPTIONS.map(option => ({
+              value: option.code,
+              label: option.nativeName,
+              prefix: option.flag,
+            }))}
+          />
+        </Row>
+        <Row label={t('currency')} description={t('currencySub')} stacked>
+          <Chips
+            label={t('currency')}
+            value={currency}
+            onChange={code => updateSettings(theme, language, code, colourTheme, background)}
+            options={CURRENCIES.map(c => ({
+              value: c.code,
+              label: c.code,
+              prefix: c.label.split(' — ')[0],
+            }))}
+          />
+        </Row>
+      </Card>
+    </SectionShell>
   );
 }
 
 /* ─── Account Section ─────────────────────────────────────────────────────── */
-function AccountSection() {
-  const { user, t, logout } = useApp();
+function AccountSection({ item, oidcResult }) {
+  const { user, t, logout, patchUser } = useApp();
+  const hasLocalPassword = user?.has_local_password !== false;
+  const twoFAKnown = typeof user?.totp_enabled === 'boolean';
+  const twoFAOn = Boolean(user?.totp_enabled);
   const [oldPw, setOldPw]       = useState('');
   const [newPw, setNewPw]       = useState('');
   const [confirmPw, setConfirmPw] = useState('');
@@ -669,10 +663,12 @@ function AccountSection() {
   const [totpSetup, setTotpSetup] = useState(null);  // { secret, qr_code }
   const [totpCode, setTotpCode]   = useState('');
   const [totpStatus, setTotpStatus] = useState(null);
+  const [totpBusy, setTotpBusy]   = useState(false);
   const [disablePw, setDisablePw] = useState('');
   const [showDisable, setShowDisable] = useState(false);
 
-  const handlePasswordSubmit = async () => {
+  const handlePasswordSubmit = async (event) => {
+    event?.preventDefault();
     if (!oldPw || !newPw || !confirmPw) return;
     if (newPw !== confirmPw) { setStatus('error:' + t('passwordMismatch')); return; }
     if (newPw.length < 4)   { setStatus('error:' + t('passwordTooShort')); return; }
@@ -687,191 +683,236 @@ function AccountSection() {
 
   const handleSetup2FA = async () => {
     setTotpStatus(null);
+    setTotpBusy(true);
     try {
       const data = await setup2FA();
       setTotpSetup(data);
       setTotpCode('');
     } catch (e) { setTotpStatus('error:' + e.message); }
+    finally { setTotpBusy(false); }
   };
 
-  const handleVerify2FA = async () => {
+  const handleVerify2FA = async (event) => {
+    event?.preventDefault();
     setTotpStatus(null);
+    setTotpBusy(true);
     try {
       await verify2FASetup(totpCode);
       setTotpStatus('success');
       setTotpSetup(null);
+      patchUser?.({ totp_enabled: true });
     } catch (e) { setTotpStatus('error:' + e.message); setTotpCode(''); }
+    finally { setTotpBusy(false); }
   };
 
-  const handleDisable2FA = async () => {
+  const handleDisable2FA = async (event) => {
+    event?.preventDefault();
+    setTotpBusy(true);
     try {
       await disable2FA(disablePw);
       setShowDisable(false);
       setDisablePw('');
       setTotpStatus('disabled');
+      patchUser?.({ totp_enabled: false });
     } catch (e) { setTotpStatus('error:' + e.message); }
+    finally { setTotpBusy(false); }
   };
 
-  const isError  = status?.startsWith('error:');
-  const errorMsg = isError ? status.slice(6) : '';
-  const totpIsError = totpStatus?.startsWith('error:');
-  const totpErrMsg  = totpIsError ? totpStatus.slice(6) : '';
+  const showSetupButton = !totpSetup && !showDisable && (!twoFAKnown || !twoFAOn);
+  const showDisableButton = !totpSetup && !showDisable && hasLocalPassword && (!twoFAKnown || twoFAOn);
 
   return (
-    <div className="settings-section">
-      <h3 className="section-heading">{t('account')}</h3>
-      <div className="user-badge">
-        <div className="user-badge-avatar">{user?.username?.[0]?.toUpperCase()}</div>
-        <div>
-          <p className="user-badge-name">{user?.username}</p>
-          <p className="user-badge-role">{user?.is_admin ? t('admin') : t('member')}</p>
+    <SectionShell item={item}>
+      <section className="st-card st-profile-card">
+        <span className="st-avatar st-avatar--lg" aria-hidden="true">{user?.username?.[0]?.toUpperCase()}</span>
+        <div className="st-profile-copy">
+          <p className="st-profile-eyebrow">{t('settingsSignedIn')}</p>
+          <h3>{user?.username}</h3>
+          <Pill tone={user?.is_admin ? 'accent' : 'neutral'}>{user?.is_admin ? t('admin') : t('member')}</Pill>
         </div>
-      </div>
-
-      <h4 className="subsection-heading">{t('changePassword')}</h4>
-      <div className="form-stack">
-        <div className="form-field">
-          <label className="form-label">{t('currentPassword')}</label>
-          <input type="password" className="form-input" value={oldPw} onChange={e => setOldPw(e.target.value)} autoComplete="current-password" />
-        </div>
-        <div className="form-field">
-          <label className="form-label">{t('newPassword')}</label>
-          <input type="password" className="form-input" value={newPw} onChange={e => setNewPw(e.target.value)} autoComplete="new-password" />
-        </div>
-        <div className="form-field">
-          <label className="form-label">{t('confirmNewPassword')}</label>
-          <input type="password" className="form-input" value={confirmPw} onChange={e => setConfirmPw(e.target.value)} autoComplete="new-password" />
-        </div>
-        {status === 'success' && <p className="status-success">{t('passwordChanged')}</p>}
-        {isError && <p className="status-error">{errorMsg}</p>}
-        <button className="btn-primary" onClick={handlePasswordSubmit} disabled={saving || !oldPw || !newPw || !confirmPw}>
-          {saving ? t('saving') : t('savePassword')}
+        <button type="button" className="btn-secondary btn-icon-label st-logout" onClick={logout}>
+          <LogOut size={16} />{t('logout')}
         </button>
-      </div>
+      </section>
 
-      {/* ── 2FA self-service ─────────────────────────────────────────── */}
-      <h4 className="subsection-heading" style={{ marginTop: '2rem' }}>{t('twoFA')}</h4>
-      <div className="form-stack">
-        {totpStatus === 'success' && <p className="status-success">{t('twoFAEnabled')}</p>}
-        {totpStatus === 'disabled' && <p className="status-success">{t('twoFADisabled')}</p>}
-        {totpIsError && <p className="status-error">{totpErrMsg}</p>}
+      <Card id="password" icon={<Lock size={18} />} title={t('changePassword')} description={hasLocalPassword ? t('changePasswordSub') : undefined}>
+        {hasLocalPassword ? (
+          <form className="st-form" onSubmit={handlePasswordSubmit}>
+            <div className="st-form-grid">
+              <Field label={t('currentPassword')} htmlFor="pw-current" span="full">
+                <input id="pw-current" type="password" className="form-input" value={oldPw} onChange={e => setOldPw(e.target.value)} autoComplete="current-password" />
+              </Field>
+              <Field label={t('newPassword')} htmlFor="pw-new">
+                <input id="pw-new" type="password" className="form-input" value={newPw} onChange={e => setNewPw(e.target.value)} autoComplete="new-password" />
+              </Field>
+              <Field label={t('confirmNewPassword')} htmlFor="pw-confirm">
+                <input id="pw-confirm" type="password" className="form-input" value={confirmPw} onChange={e => setConfirmPw(e.target.value)} autoComplete="new-password" />
+              </Field>
+            </div>
+            <StatusNotice status={status} success={t('passwordChanged')} />
+            <div className="st-actions">
+              <button type="submit" className="btn-primary" disabled={saving || !oldPw || !newPw || !confirmPw}>
+                {saving ? t('saving') : t('savePassword')}
+              </button>
+            </div>
+          </form>
+        ) : <Notice tone="info" live={false}>{t('oidcPasswordless')}</Notice>}
+      </Card>
 
-        {!totpSetup && !showDisable && (
-          <div className="totp-actions">
-            <button className="btn-secondary" onClick={handleSetup2FA}>
-              <Smartphone size={15} /> {t('setup2FA')}
-            </button>
-            <button className="btn-ghost-danger" onClick={() => setShowDisable(true)}>
-              {t('disable2FA')}
-            </button>
+      <Card
+        id="account-2fa"
+        icon={<Smartphone size={18} />}
+        title={t('twoFA')}
+        description={t('twoFAAccountSub')}
+        actions={twoFAKnown && (
+          <Pill tone={twoFAOn ? 'success' : 'neutral'} icon={twoFAOn ? <CheckCircle2 size={13} /> : <XCircle size={13} />}>
+            {twoFAOn ? t('twoFAActive') : t('twoFANotSet')}
+          </Pill>
+        )}
+      >
+        {totpStatus === 'success' && <Notice tone="success">{t('twoFAEnabled')}</Notice>}
+        {totpStatus === 'disabled' && <Notice tone="success">{t('twoFADisabled')}</Notice>}
+        {totpStatus?.startsWith('error:') && <Notice tone="error">{totpStatus.slice(6)}</Notice>}
+
+        {(showSetupButton || showDisableButton) && (
+          <div className="st-actions st-actions--start">
+            {showSetupButton && (
+              <button type="button" className="btn-primary btn-icon-label" onClick={handleSetup2FA} disabled={totpBusy}>
+                <Smartphone size={16} /> {t('setup2FA')}
+              </button>
+            )}
+            {showDisableButton && (
+              <button type="button" className="btn-ghost-danger" onClick={() => setShowDisable(true)}>
+                {t('disable2FA')}
+              </button>
+            )}
           </div>
         )}
 
         {totpSetup && (
-          <div className="totp-setup-card">
-            <p className="totp-instructions">{t('twoFAScanQR')}</p>
-            <img src={totpSetup.qr_code} alt="QR Code" className="totp-qr" />
-            <p className="totp-secret-label">{t('twoFAManualCode')}</p>
-            <code className="totp-secret">{totpSetup.secret}</code>
-            <div className="form-field" style={{ marginTop: '1rem' }}>
-              <label className="form-label">{t('twoFAEnterCode')}</label>
-              <input className="form-input totp-verify-input" type="text" inputMode="numeric"
-                maxLength={6} value={totpCode}
-                onChange={e => setTotpCode(e.target.value.replace(/\D/g, ''))}
-                placeholder="000000" />
+          <form className="st-inset totp-setup" onSubmit={handleVerify2FA}>
+            <div className="totp-qr-wrap">
+              <img src={totpSetup.qr_code} alt="QR" className="totp-qr" />
             </div>
-            <div className="modal-footer" style={{ padding: 0, marginTop: '0.75rem' }}>
-              <button className="btn-secondary" onClick={() => setTotpSetup(null)}>{t('cancel')}</button>
-              <button className="btn-primary" onClick={handleVerify2FA} disabled={totpCode.length !== 6}>
-                {t('twoFAConfirm')}
-              </button>
+            <div className="totp-steps">
+              <p className="totp-instructions">{t('twoFAScanQR')}</p>
+              <p className="totp-secret-label">{t('twoFAManualCode')}</p>
+              <code className="totp-secret">{totpSetup.secret}</code>
+              <Field label={t('twoFAEnterCode')} htmlFor="totp-code">
+                <input id="totp-code" className="form-input totp-verify-input" type="text" inputMode="numeric"
+                  autoComplete="one-time-code" maxLength={6} value={totpCode}
+                  onChange={e => setTotpCode(e.target.value.replace(/\D/g, ''))}
+                  placeholder="000000" />
+              </Field>
+              <div className="st-actions">
+                <button type="button" className="btn-secondary" onClick={() => setTotpSetup(null)}>{t('cancel')}</button>
+                <button type="submit" className="btn-primary" disabled={totpCode.length !== 6 || totpBusy}>
+                  {t('twoFAConfirm')}
+                </button>
+              </div>
             </div>
-          </div>
+          </form>
         )}
 
         {showDisable && (
-          <div className="totp-setup-card">
+          <form className="st-inset" onSubmit={handleDisable2FA}>
             <p className="totp-instructions">{t('twoFADisableConfirm')}</p>
-            <div className="form-field">
-              <label className="form-label">{t('currentPassword')}</label>
-              <input className="form-input" type="password" value={disablePw}
-                onChange={e => setDisablePw(e.target.value)} autoFocus />
-            </div>
-            <div className="modal-footer" style={{ padding: 0, marginTop: '0.75rem' }}>
-              <button className="btn-secondary" onClick={() => setShowDisable(false)}>{t('cancel')}</button>
-              <button className="btn-danger" onClick={handleDisable2FA} disabled={!disablePw}>
+            <Field label={t('currentPassword')} htmlFor="totp-disable-pw">
+              <input id="totp-disable-pw" className="form-input" type="password" value={disablePw}
+                autoComplete="current-password" onChange={e => setDisablePw(e.target.value)} autoFocus />
+            </Field>
+            <div className="st-actions">
+              <button type="button" className="btn-secondary" onClick={() => setShowDisable(false)}>{t('cancel')}</button>
+              <button type="submit" className="btn-danger" disabled={!disablePw || totpBusy}>
                 {t('disable2FA')}
               </button>
             </div>
-          </div>
+          </form>
         )}
-      </div>
+      </Card>
 
-      <div className="settings-logout-row">
-        <button className="btn-logout" onClick={logout}><LogOut size={16} />{t('logout')}</button>
-      </div>
-    </div>
+      <OidcAccountSettings result={oidcResult} hasLocalPassword={hasLocalPassword} />
+    </SectionShell>
   );
 }
 
 /* ─── Users Section (Admin) ───────────────────────────────────────────────── */
-function UsersSection() {
+function UsersSection({ item }) {
   const { user, t } = useApp();
   const [users, setUsers]         = useState([]);
   const [showAdd, setShowAdd]     = useState(false);
   const [resetUser, setResetUser] = useState(null);
   const [editEmailUser, setEditEmailUser] = useState(null);
   const [loading, setLoading]     = useState(true);
+  const [error, setError]         = useState('');
 
   const load = () => {
     setLoading(true);
-    fetchUsers().then(setUsers).catch(console.error).finally(() => setLoading(false));
+    fetchUsers().then(setUsers).catch(e => setError(e.message)).finally(() => setLoading(false));
   };
   useEffect(() => { load(); }, []);
 
   const handleDelete = async (uid, uname) => {
     if (!window.confirm(`${t('confirmDelete')} "${uname}"?`)) return;
+    setError('');
     try { await deleteUser(uid); setUsers(prev => prev.filter(u => u.id !== uid)); }
-    catch (e) { alert(e.message); }
+    catch (e) { setError(e.message); }
   };
 
   return (
-    <div className="settings-section">
-      <div className="section-heading-row">
-        <h3 className="section-heading">{t('userManagement')}</h3>
-        <button className="btn-sm-primary" onClick={() => setShowAdd(true)}><Plus size={15} /> {t('addUser')}</button>
-      </div>
-      {loading ? <p className="loading-text">Loading…</p> : (
-        <div className="user-list">
-          {users.map(u => (
-            <div key={u.id} className="user-row">
-              <div className="user-row-avatar">{u.username[0].toUpperCase()}</div>
-              <div className="user-row-info">
-                <span className="user-row-name">{u.username}</span>
-                <span className={`user-role-badge ${u.is_admin ? 'admin' : ''}`}>
-                  {u.is_admin ? t('admin') : t('member')}
-                </span>
-                {u.email ? (
-                  <span className="user-row-email">{u.email}</span>
-                ) : (
-                  <button className="user-row-add-email" onClick={() => setEditEmailUser(u)}>
-                    <AtSign size={11} /> add email
-                  </button>
-                )}
-              </div>
-              <div className="user-row-actions">
-                {u.email && (
-                  <button className="icon-btn" title="Edit email" onClick={() => setEditEmailUser(u)}><AtSign size={16} /></button>
-                )}
-                <button className="icon-btn" title={t('resetPassword')} onClick={() => setResetUser(u)}><KeyRound size={16} /></button>
-                {u.id !== user.id && (
-                  <button className="icon-btn danger" title={t('delete')} onClick={() => handleDelete(u.id, u.username)}><Trash2 size={16} /></button>
-                )}
-              </div>
-            </div>
-          ))}
-        </div>
+    <SectionShell
+      item={item}
+      actions={(
+        <button type="button" className="btn-primary btn-icon-label" onClick={() => setShowAdd(true)}>
+          <Plus size={16} /> {t('addUser')}
+        </button>
       )}
+    >
+      <Notice tone="error">{error}</Notice>
+      <Card className="st-card--list">
+        {loading ? <LoadingBlock label={loadingLabel(t)} /> : (
+          <ul className="st-list">
+            {users.map(u => {
+              const isSelf = u.id === user.id;
+              return (
+                <li key={u.id} className="st-list-row">
+                  <span className="st-avatar" aria-hidden="true">{u.username[0].toUpperCase()}</span>
+                  <div className="st-list-main">
+                    <div className="st-list-title">
+                      <strong>{u.username}</strong>
+                      <Pill tone={u.is_admin ? 'accent' : 'neutral'}>{u.is_admin ? t('admin') : t('member')}</Pill>
+                      {isSelf && <Pill tone="ink">{t('settingsYou')}</Pill>}
+                    </div>
+                    {u.email
+                      ? <span className="st-list-sub" title={u.email}>{u.email}</span>
+                      : (
+                        <button type="button" className="st-link-btn st-list-sub" onClick={() => setEditEmailUser(u)}>
+                          <AtSign size={13} />{t('userAddEmail')}
+                        </button>
+                      )}
+                  </div>
+                  <div className="st-list-actions">
+                    <button type="button" className="icon-btn" title={u.email ? t('userEditEmail') : t('userAddEmail')}
+                      aria-label={`${u.email ? t('userEditEmail') : t('userAddEmail')}: ${u.username}`} onClick={() => setEditEmailUser(u)}>
+                      <AtSign size={16} />
+                    </button>
+                    <button type="button" className="icon-btn" title={t('resetPassword')}
+                      aria-label={`${t('resetPassword')}: ${u.username}`} onClick={() => setResetUser(u)}>
+                      <KeyRound size={16} />
+                    </button>
+                    {!isSelf && (
+                      <button type="button" className="icon-btn danger" title={t('delete')}
+                        aria-label={`${t('delete')}: ${u.username}`} onClick={() => handleDelete(u.id, u.username)}>
+                        <Trash2 size={16} />
+                      </button>
+                    )}
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </Card>
       {showAdd && (
         <AddUserModal
           t={t}
@@ -891,19 +932,29 @@ function UsersSection() {
           }}
         />
       )}
-    </div>
+    </SectionShell>
   );
 }
 
 /* ─── Logs Section (Admin) ────────────────────────────────────────────────── */
-function LogsSection() {
+const LOG_SOURCES = [
+  { value: 'all', labelKey: 'logSourceAll' },
+  { value: 'uvicorn', labelKey: 'logSourceApi' },
+  { value: 'supervisord', labelKey: 'logSourceSystem' },
+  { value: 'auth', labelKey: 'logSourceAuth' },
+  { value: 'ai', labelKey: 'logSourceAi' },
+  { value: 'user_actions', labelKey: 'userActions' },
+];
+
+function LogsSection({ item }) {
   const { t } = useApp();
   const [lines, setLines]         = useState([]);
   const [loading, setLoading]     = useState(true);
   const [error, setError]         = useState('');
   const [autoRefresh, setAutoRefresh] = useState(false);
   const [source, setSource]       = useState('all');
-  const bottomRef  = useRef(null);
+  const viewerRef  = useRef(null);
+  const stickToBottom = useRef(true);
   const intervalRef = useRef(null);
 
   const loadLogs = useCallback(async () => {
@@ -918,7 +969,7 @@ function LogsSection() {
     }
   }, [source]);
 
-  useEffect(() => { setLoading(true); loadLogs(); }, [loadLogs]);
+  useEffect(() => { setLoading(true); stickToBottom.current = true; loadLogs(); }, [loadLogs]);
 
   useEffect(() => {
     if (autoRefresh) {
@@ -929,9 +980,18 @@ function LogsSection() {
     return () => clearInterval(intervalRef.current);
   }, [autoRefresh, loadLogs]);
 
+  // Follow new output only inside the viewer, and only while the reader is at
+  // the bottom; never scroll the whole page.
   useEffect(() => {
-    if (bottomRef.current) bottomRef.current.scrollIntoView({ behavior: 'smooth' });
+    const viewer = viewerRef.current;
+    if (viewer && stickToBottom.current) viewer.scrollTop = viewer.scrollHeight;
   }, [lines]);
+
+  const onViewerScroll = () => {
+    const viewer = viewerRef.current;
+    if (!viewer) return;
+    stickToBottom.current = viewer.scrollHeight - viewer.scrollTop - viewer.clientHeight < 40;
+  };
 
   const getLineClass = (line) => {
     const l = line.toLowerCase();
@@ -942,41 +1002,45 @@ function LogsSection() {
   };
 
   return (
-    <div className="settings-section">
-      <div className="section-heading-row">
-        <h3 className="section-heading">{t('adminLogs')}</h3>
-        <div className="log-controls">
-          <label className="checkbox-row" style={{ margin: 0 }}>
-            <input type="checkbox" checked={autoRefresh} onChange={e => setAutoRefresh(e.target.checked)} />
-            <span style={{ fontSize: '0.85rem' }}>{t('autoRefresh')}</span>
+    <SectionShell
+      item={item}
+      actions={(
+        <div className="st-inline-controls">
+          <label className="st-switch-label">
+            <Switch checked={autoRefresh} onChange={setAutoRefresh} label={t('autoRefresh')} />
+            <span aria-hidden="true">{t('autoRefresh')}</span>
           </label>
-          <button className="icon-btn" title={t('refresh')} onClick={loadLogs}><RefreshCw size={16} /></button>
-        </div>
-      </div>
-
-      {/* Source tabs */}
-      <div className="log-source-tabs">
-        {['all', 'uvicorn', 'supervisord', 'auth', 'ai', 'user_actions'].map(s => (
-          <button key={s} className={`log-tab ${source === s ? 'active' : ''}`} onClick={() => setSource(s)}>
-            {s === 'all' ? 'All' : s === 'uvicorn' ? '⚙ API' : s === 'supervisord' ? '🔧 System' : s === 'auth' ? '🔐 Auth' : s === 'ai' ? '✨ AI' : `☑ ${t('userActions')}`}
+          <button type="button" className="btn-secondary btn-icon-label" onClick={loadLogs}>
+            <RefreshCw size={15} />{t('refresh')}
           </button>
-        ))}
-      </div>
-
-      {error && <p className="status-error">{error}</p>}
-      <div className="log-viewer">
-        {loading ? (
-          <p className="log-loading">Loading logs…</p>
-        ) : lines.length === 0 ? (
-          <p className="log-loading">{t('noLogs')}</p>
-        ) : (
-          lines.map((line, i) => (
-            <div key={i} className={`log-line ${getLineClass(line)}`}>{line}</div>
-          ))
-        )}
-        <div ref={bottomRef} />
-      </div>
-    </div>
+        </div>
+      )}
+    >
+      <Card className="st-card--flush">
+        <div className="st-log-toolbar">
+          <Segmented
+            size="sm"
+            label={t('adminLogs')}
+            value={source}
+            onChange={setSource}
+            options={LOG_SOURCES.map(s => ({ value: s.value, label: t(s.labelKey) }))}
+          />
+          <span className="st-log-count">{loading ? '' : `${lines.length}`}</span>
+        </div>
+        <Notice tone="error">{error}</Notice>
+        <div className="log-viewer" ref={viewerRef} onScroll={onViewerScroll} tabIndex={0} aria-label={t('logsViewerLabel')}>
+          {loading ? (
+            <p className="log-loading">{loadingLabel(t)}</p>
+          ) : lines.length === 0 ? (
+            <p className="log-loading">{t('noLogs')}</p>
+          ) : (
+            lines.map((line, i) => (
+              <div key={i} className={`log-line ${getLineClass(line)}`}>{line}</div>
+            ))
+          )}
+        </div>
+      </Card>
+    </SectionShell>
   );
 }
 
@@ -987,7 +1051,7 @@ const defaultWelcomeSubject = (t) => t('defaultWelcomeSubject');
 const defaultWelcomeBody = (t) => t('defaultWelcomeBody');
 
 /* ─── Mail Section (Admin) ────────────────────────────────────────────────── */
-function MailSection() {
+function MailSection({ item }) {
   const { t } = useApp();
   const [cfg, setCfg]         = useState({ mail_host: '', mail_port: '587', mail_username: '', mail_password: '', mail_from: '', mail_security: 'starttls', mail_enabled: 'false', mail_announcements_enabled: 'false', mail_tmpl_forgot_subject: '', mail_tmpl_forgot_body: '', mail_tmpl_welcome_subject: '', mail_tmpl_welcome_body: '' });
   const [managed, setManaged] = useState([]);
@@ -997,6 +1061,8 @@ function MailSection() {
   const [testTo, setTestTo]   = useState('');
   const [testing, setTesting] = useState(false);
   const [status, setStatus]   = useState(null);
+  const [testStatus, setTestStatus] = useState(null);
+  const [templateStatus, setTemplateStatus] = useState(null);
   const [templateModal, setTemplateModal] = useState(null); // null | 'forgot' | 'welcome'
 
   useEffect(() => {
@@ -1007,11 +1073,12 @@ function MailSection() {
         setConfigError(configuration_error);
         setCfg(prev => ({ ...prev, ...settings }));
       })
-      .catch(console.error)
+      .catch(e => setStatus('error:' + e.message))
       .finally(() => setLoading(false));
   }, []);
 
-  const handleSave = async () => {
+  const handleSave = async (event) => {
+    event?.preventDefault();
     setSaving(true); setStatus(null);
     try {
       const payload = Object.fromEntries(Object.entries(cfg).filter(([key]) => !managed.includes(key) && key !== 'mail_tls'));
@@ -1022,13 +1089,14 @@ function MailSection() {
     finally { setSaving(false); }
   };
 
-  const handleTest = async () => {
+  const handleTest = async (event) => {
+    event?.preventDefault();
     if (!testTo) return;
-    setTesting(true); setStatus(null);
+    setTesting(true); setTestStatus(null);
     try {
       await testMail(testTo);
-      setStatus('test_ok');
-    } catch (e) { setStatus('error:' + e.message); }
+      setTestStatus('ok');
+    } catch (e) { setTestStatus('error:' + e.message); }
     finally { setTesting(false); }
   };
 
@@ -1038,106 +1106,102 @@ function MailSection() {
   const handleTemplateSave = (subjectKey, bodyKey, subject, body) => {
     setCfg(prev => ({ ...prev, [subjectKey]: subject, [bodyKey]: body }));
     setTemplateModal(null);
+    setTemplateStatus(null);
     // Save to backend immediately
-    saveMailSettings({ [subjectKey]: subject, [bodyKey]: body }).catch(console.error);
+    saveMailSettings({ [subjectKey]: subject, [bodyKey]: body })
+      .then(() => setTemplateStatus('saved'))
+      .catch(e => setTemplateStatus('error:' + e.message));
   };
 
-  if (loading) return <div className="settings-section"><p className="loading-text">Loading…</p></div>;
+  if (loading) return <SectionShell item={item}><LoadingBlock label={loadingLabel(t)} /></SectionShell>;
+
+  const mailOn = cfg.mail_enabled === 'true';
 
   return (
-    <div className="settings-section">
-      <h3 className="section-heading">{t('adminMail')}</h3>
-      <p className="settings-row-sub" style={{ marginBottom: '1.5rem' }}>{t('mailDesc')}</p>
-      {managed.length > 0 && <p className="settings-row-sub" style={{ marginBottom: '1rem' }}>{t('mailManagedEnvironment')}</p>}
-      {configError && <p className="status-error" style={{ marginBottom: '1rem' }}>{configError}</p>}
+    <SectionShell item={item}>
+      {managed.length > 0 && <Notice tone="info" live={false}>{t('mailManagedEnvironment')}</Notice>}
+      {configError && <Notice tone="error">{configError}</Notice>}
 
-      <div className="form-stack">
-        <div className="settings-row" style={{ padding: '0.5rem 0', marginBottom: '0.25rem' }}>
-          <div className="settings-row-info">
-            <p className="settings-row-label">{t('mailEnable')}</p>
-            <p className="settings-row-sub">{t('mailEnableSub')}</p>
+      <Card id="mail-status" title={t('mailEnable')} description={t('mailEnableSub')}
+        actions={<Switch checked={mailOn} disabled={isManaged('mail_enabled')} label={t('mailEnable')} onChange={on => f('mail_enabled', on ? 'true' : 'false')} />}
+      />
+
+      <form onSubmit={handleSave}>
+        <Card
+          id="mail-server"
+          title={t('mailConnectionTitle')}
+          description={t('mailConnectionSub')}
+          footer={(
+            <>
+              <StatusNotice status={status === 'saved' ? 'saved' : status} success={t('saved')} />
+              <button type="submit" className="btn-primary" disabled={saving}>
+                {saving ? t('saving') : t('saveSettings')}
+              </button>
+            </>
+          )}
+        >
+          <div className="st-form-grid st-form-grid--mail">
+            <Field label={t('mailHost')} htmlFor="mail-host" span="wide">
+              <input id="mail-host" className="form-input" value={cfg.mail_host} disabled={isManaged('mail_host')} onChange={e => f('mail_host', e.target.value)} placeholder="smtp.gmail.com" />
+            </Field>
+            <Field label={t('mailPort')} htmlFor="mail-port">
+              <input id="mail-port" className="form-input" type="number" value={cfg.mail_port} disabled={isManaged('mail_port')} onChange={e => f('mail_port', e.target.value)} placeholder="587" />
+            </Field>
+            <Field label={t('mailUsername')} htmlFor="mail-username" span="half">
+              <input id="mail-username" className="form-input" value={cfg.mail_username} disabled={isManaged('mail_username')} onChange={e => f('mail_username', e.target.value)} placeholder="you@gmail.com" autoComplete="off" />
+            </Field>
+            <Field label={t('mailPassword')} htmlFor="mail-password" span="half">
+              <input id="mail-password" className="form-input" type="password" value={cfg.mail_password} disabled={isManaged('mail_password')} onChange={e => f('mail_password', e.target.value)} autoComplete="new-password" />
+            </Field>
+            <Field label={t('mailFrom')} htmlFor="mail-from" span="half">
+              <input id="mail-from" className="form-input" value={cfg.mail_from} disabled={isManaged('mail_from')} onChange={e => f('mail_from', e.target.value)} placeholder="Knitting Library <you@gmail.com>" />
+            </Field>
+            <Field label={t('mailSecurity')} htmlFor="mail-security" span="half">
+              <select id="mail-security" className="form-input" value={cfg.mail_security} disabled={isManaged('mail_security')} onChange={e => f('mail_security', e.target.value)}>
+                <option value="none">{t('mailSecurityNone')}</option>
+                <option value="starttls">{t('mailSecurityStarttls')}</option>
+                <option value="ssl">{t('mailSecuritySsl')}</option>
+              </select>
+            </Field>
           </div>
-          <button className={`theme-toggle ${cfg.mail_enabled === 'true' ? 'dark' : ''}`}
-            disabled={isManaged('mail_enabled')}
-            onClick={() => f('mail_enabled', cfg.mail_enabled === 'true' ? 'false' : 'true')}>
-            <span className="theme-toggle-knob" />
-          </button>
-        </div>
+        </Card>
+      </form>
 
-        <div className="settings-divider" style={{ margin: '0.25rem 0 0.75rem' }} />
-
-        <div className="form-row-two">
-          <div className="form-field">
-            <label className="form-label">{t('mailHost')}</label>
-            <input className="form-input" value={cfg.mail_host} disabled={isManaged('mail_host')} onChange={e => f('mail_host', e.target.value)} placeholder="smtp.gmail.com" />
-          </div>
-          <div className="form-field" style={{ maxWidth: 100 }}>
-            <label className="form-label">{t('mailPort')}</label>
-            <input className="form-input" type="number" value={cfg.mail_port} disabled={isManaged('mail_port')} onChange={e => f('mail_port', e.target.value)} placeholder="587" />
-          </div>
-        </div>
-        <div className="form-field">
-          <label className="form-label">{t('mailUsername')}</label>
-          <input className="form-input" value={cfg.mail_username} disabled={isManaged('mail_username')} onChange={e => f('mail_username', e.target.value)} placeholder="you@gmail.com" autoComplete="off" />
-        </div>
-        <div className="form-field">
-          <label className="form-label">{t('mailPassword')}</label>
-          <input className="form-input" type="password" value={cfg.mail_password} disabled={isManaged('mail_password')} onChange={e => f('mail_password', e.target.value)} autoComplete="new-password" />
-        </div>
-        <div className="form-field">
-          <label className="form-label">{t('mailFrom')}</label>
-          <input className="form-input" value={cfg.mail_from} disabled={isManaged('mail_from')} onChange={e => f('mail_from', e.target.value)} placeholder="Knitting Library <you@gmail.com>" />
-        </div>
-        <div className="form-field">
-          <label className="form-label">{t('mailSecurity')}</label>
-          <select className="form-input" value={cfg.mail_security} disabled={isManaged('mail_security')} onChange={e => f('mail_security', e.target.value)}>
-            <option value="none">{t('mailSecurityNone')}</option>
-            <option value="starttls">{t('mailSecurityStarttls')}</option>
-            <option value="ssl">{t('mailSecuritySsl')}</option>
-          </select>
-        </div>
-
-        {status === 'saved'   && <p className="status-success">{t('saved')}</p>}
-        {status === 'test_ok' && <p className="status-success">{t('mailTestOk')}</p>}
-        {status?.startsWith('error:') && <p className="status-error">{status.slice(6)}</p>}
-
-        <button className="btn-primary" onClick={handleSave} disabled={saving}>
-          {saving ? t('saving') : t('saveSettings')}
-        </button>
-
-        <div className="mail-test-row">
+      <Card id="mail-test" icon={<Send size={18} />} title={t('mailTestTitle')} description={t('mailTestSub')}>
+        <form className="st-inline-form" onSubmit={handleTest}>
           <input className="form-input" value={testTo} onChange={e => setTestTo(e.target.value)}
-            placeholder={t('mailTestPlaceholder')} type="email" />
-          <button className="btn-secondary" onClick={handleTest} disabled={testing || !testTo}>
+            placeholder={t('mailTestPlaceholder')} type="email" aria-label={t('mailTestPlaceholder')} />
+          <button type="submit" className="btn-secondary btn-icon-label" disabled={testing || !testTo}>
             <Send size={15} /> {testing ? t('sending') : t('sendTestEmail')}
           </button>
-        </div>
+        </form>
+        <StatusNotice status={testStatus} success={t('mailTestOk')} />
+      </Card>
 
-        {/* ── Email Templates ── */}
-        <div className="settings-divider" />
-        <h4 className="section-subheading">{t('emailTemplates')}</h4>
-
-        <div className="settings-row">
-          <div className="settings-row-info">
-            <p className="settings-row-label">{t('forgotPasswordEmail')}</p>
-            <p className="settings-row-sub">{t('forgotPasswordEmailSub')} <code>{'{USERNAME}'}</code> {t('and')} <code>{'{PASSWORD}'}</code>.</p>
-          </div>
-          <button className="btn-secondary btn-icon-label" onClick={() => setTemplateModal('forgot')}>
-            <Pencil size={14} /> {t('edit')}
-          </button>
-        </div>
-
-        <div className="settings-row">
-          <div className="settings-row-info">
-            <p className="settings-row-label">{t('welcomeEmail')}</p>
-            <p className="settings-row-sub">{t('welcomeEmailSub')} <code>{'{USERNAME}'}</code> {t('and')} <code>{'{PASSWORD}'}</code>.</p>
-          </div>
-          <button className="btn-secondary btn-icon-label" onClick={() => setTemplateModal('welcome')}>
-            <Pencil size={14} /> {t('edit')}
-          </button>
-        </div>
-
-      </div>
+      <Card id="mail-templates" title={t('emailTemplates')} description={t('emailTemplatesSub')} className="st-card--list">
+        <ul className="st-list">
+          {[
+            { id: 'forgot', label: t('forgotPasswordEmail'), sub: t('forgotPasswordEmailSub') },
+            { id: 'welcome', label: t('welcomeEmail'), sub: t('welcomeEmailSub') },
+          ].map(template => (
+            <li key={template.id} className="st-list-row">
+              <span className="st-list-icon" aria-hidden="true"><Mail size={17} /></span>
+              <div className="st-list-main">
+                <div className="st-list-title"><strong>{template.label}</strong></div>
+                <span className="st-list-sub st-list-sub--wrap">
+                  {template.sub} <code>{'{USERNAME}'}</code> {t('and')} <code>{'{PASSWORD}'}</code>.
+                </span>
+              </div>
+              <div className="st-list-actions">
+                <button type="button" className="btn-secondary btn-icon-label" onClick={() => setTemplateModal(template.id)}>
+                  <Pencil size={14} /> {t('edit')}
+                </button>
+              </div>
+            </li>
+          ))}
+        </ul>
+        {templateStatus && <div className="st-card-pad"><StatusNotice status={templateStatus} success={t('saved')} /></div>}
+      </Card>
 
       {templateModal === 'forgot' && (
         <TemplateEditorModal
@@ -1167,12 +1231,12 @@ function MailSection() {
           onSave={handleTemplateSave}
         />
       )}
-    </div>
+    </SectionShell>
   );
 }
 
 /* ─── AI Text Recognition Section (Admin) ─────────────────────────────────── */
-function AISection() {
+function AISection({ item }) {
   const { t, language } = useApp();
   const [formattedPrompt, setFormattedPrompt] = useState('');
   useEffect(() => {
@@ -1235,7 +1299,7 @@ function AISection() {
   useEffect(() => {
     fetchAISettings()
       .then(data => setCfg(prev => ({ ...prev, ...data })))
-      .catch(console.error)
+      .catch(e => setStatus('error:' + e.message))
       .finally(() => setLoading(false));
   }, []);
 
@@ -1295,281 +1359,263 @@ function AISection() {
     finally { setTesting(false); }
   };
 
-  if (loading) return <div className="settings-section"><p className="loading-text">Loading…</p></div>;
+  if (loading) return <SectionShell item={item}><LoadingBlock label={loadingLabel(t)} /></SectionShell>;
+
+  const isChatGPT = cfg.ai_provider === 'chatgpt_subscription';
+  const limitsFields = (
+    <div className="st-form-grid st-form-grid--compact">
+      <Field label={t('aiTimeout')} htmlFor="ai-timeout">
+        <input id="ai-timeout" className="form-input" type="number" min="60" max="1800" value={cfg.ai_timeout} onChange={e => f('ai_timeout', e.target.value)} />
+      </Field>
+      <Field label={t('aiMaxPages')} htmlFor="ai-max-pages">
+        <input id="ai-max-pages" className="form-input" type="number" min="1" max="30" value={cfg.ai_max_pages} onChange={e => f('ai_max_pages', e.target.value)} />
+      </Field>
+    </div>
+  );
 
   return (
-    <div className="settings-section">
-      <h3 className="section-heading">{t('adminAI')}</h3>
-      <p className="settings-row-sub ai-section-intro">{t('aiDesc')}</p>
+    <SectionShell item={item}>
+      <div className="st-stack">
+        <Card id="ai-status" title={t('aiEnable')} description={t('aiEnableSub')}
+          actions={<Switch checked={cfg.ai_enabled === 'true'} label={t('aiEnable')} onChange={on => f('ai_enabled', on ? 'true' : 'false')} />}
+        />
 
-      <div className="form-stack ai-settings-form">
-        <div className="form-field">
-          <label className="form-label" htmlFor="ai-provider">{t('aiConnection')}</label>
-          <select id="ai-provider" className="form-input" value={cfg.ai_provider} onChange={e => f('ai_provider', e.target.value)}>
-            <option value="openai_compatible">{t('chatgptOtherProvider')}</option>
-            <option value="chatgpt_subscription">{t('chatgptPlan')}</option>
-          </select>
-        </div>
-        {cfg.ai_provider === 'chatgpt_subscription' && <><ChatGPTConnectionPanel model={cfg.ai_chatgpt_model} onModelChange={value => {
-          setCfg(prev => ({ ...prev, ai_chatgpt_model: value, ai_chatgpt_reasoning: prev.ai_chatgpt_reasoning === 'none' && !supportsNoReasoning(value) ? 'low' : prev.ai_chatgpt_reasoning }));
-        }} /><TranscriptionControls cfg={cfg} onChange={f} /></>}
-        <div className="ai-settings-card ai-enable-card">
-          <div className="settings-row-info">
-            <p className="settings-row-label">{t('aiEnable')}</p>
-            <p className="settings-row-sub">{t('aiEnableSub')}</p>
-          </div>
-          <button className={`theme-toggle ${cfg.ai_enabled === 'true' ? 'dark' : ''}`}
-            onClick={() => f('ai_enabled', cfg.ai_enabled === 'true' ? 'false' : 'true')}>
-            <span className="theme-toggle-knob" />
-          </button>
-        </div>
+        <Card id="ai-connection" title={t('aiConnection')} description={t('aiConnectionSub')}>
+          <Segmented
+            label={t('aiProvider')}
+            value={isChatGPT ? 'chatgpt_subscription' : 'openai_compatible'}
+            onChange={value => f('ai_provider', value)}
+            options={[
+              { value: 'openai_compatible', label: t('chatgptOtherProvider') },
+              { value: 'chatgpt_subscription', label: t('chatgptPlan') },
+            ]}
+          />
 
-        <div className="ai-settings-card">
-          <div className="ai-card-heading">
-            <div>
-              <h4>{t('recognitionMode')}</h4>
-              <p>{t('recognitionModeSub')}</p>
-            </div>
-          </div>
-          <div className="ai-provider-grid">
-            <div className="ai-provider-card active" aria-current="true">
-              <span>{t('recognitionAIVision')}</span>
-              <small>{t('recognitionAIVisionSub')}</small>
-            </div>
-          </div>
-        </div>
-
-        {cfg.ai_provider !== 'chatgpt_subscription' && <div className="ai-settings-card">
-          <div className="ai-card-heading">
-            <div>
-              <h4>{t('aiConnection')}</h4>
-              <p>{t('aiConnectionSub')}</p>
-            </div>
-          </div>
-
-          <div className="ai-provider-grid">
-            {providerPresets.map(preset => (
-              <button
-                key={preset.id}
-                type="button"
-                className={`ai-provider-card ${cfg.ai_base_url === preset.baseUrl ? 'active' : ''}`}
-                onClick={() => applyProviderPreset(preset)}
-              >
-                <span>{preset.title}</span>
-                <small>{preset.description}</small>
-              </button>
-            ))}
-          </div>
-
-          <div className="form-field">
-            <label className="form-label">{t('aiProvider')}</label>
-            <select className="form-input" value={cfg.ai_provider} onChange={e => f('ai_provider', e.target.value)}>
-              <option value="openai_compatible">{t('aiProviderOpenAICompatible')}</option>
-            </select>
-          </div>
-
-          <div className="form-field">
-            <label className="form-label">{t('aiBaseUrl')}</label>
-            <input className="form-input" value={cfg.ai_base_url} onChange={e => f('ai_base_url', e.target.value)} placeholder="https://api.openai.com/v1" />
-            <p className="settings-row-sub ai-inline-help">{t('aiBaseUrlHint')}</p>
-          </div>
-
-          <div className="ai-model-grid">
-            <div className="form-field">
-              <label className="form-label">{t('aiModel')}</label>
-              <div className="ai-model-row">
-                {models.length > 0 ? (
-                  <select className="form-input" value={cfg.ai_model} onChange={e => f('ai_model', e.target.value)}>
-                    {!cfg.ai_model && <option value="">{t('selectModel')}</option>}
-                    {cfg.ai_model && !models.includes(cfg.ai_model) && <option value={cfg.ai_model}>{cfg.ai_model}</option>}
-                    {models.map(model => <option key={model} value={model}>{model}</option>)}
-                  </select>
-                ) : (
-                  <input className="form-input" value={cfg.ai_model} onChange={e => f('ai_model', e.target.value)} placeholder="gpt-4o-mini, llava, qwen2.5-vl" />
-                )}
-                <button className="btn-secondary ai-model-refresh" onClick={() => loadModels(cfg)} disabled={modelsLoading || !cfg.ai_base_url} title={t('refreshModels')}>
-                  <RefreshCw size={15} className={modelsLoading ? 'spin-icon' : ''} />
-                </button>
+          {isChatGPT ? (
+            <>
+              <ChatGPTConnectionPanel model={cfg.ai_chatgpt_model} onModelChange={value => {
+                setCfg(prev => ({ ...prev, ai_chatgpt_model: value, ai_chatgpt_reasoning: prev.ai_chatgpt_reasoning === 'none' && !supportsNoReasoning(value) ? 'low' : prev.ai_chatgpt_reasoning }));
+              }} />
+              <TranscriptionControls cfg={cfg} onChange={f} />
+            </>
+          ) : (
+            <>
+              <div className="ai-provider-grid" role="radiogroup" aria-label={t('aiProvider')}>
+                {providerPresets.map(preset => (
+                  <button
+                    key={preset.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={cfg.ai_base_url === preset.baseUrl}
+                    className={`ai-provider-card ${cfg.ai_base_url === preset.baseUrl ? 'active' : ''}`}
+                    onClick={() => applyProviderPreset(preset)}
+                  >
+                    <span>{preset.title}</span>
+                    <small>{preset.description}</small>
+                  </button>
+                ))}
               </div>
-              {modelStatus === 'loaded' && <p className="settings-row-sub ai-inline-help">{t('modelsLoaded').replace('{COUNT}', String(models.length))}</p>}
-              {modelStatus === 'empty' && <p className="settings-row-sub ai-inline-help">{t('noModelsFound')}</p>}
-              {modelStatus?.startsWith('error:') && <p className="status-error ai-inline-help">{modelStatus.slice(6)}</p>}
-            </div>
-            <div className="form-field">
-              <label className="form-label">{t('aiApiKey')}</label>
-              <input className="form-input" type="password" value={cfg.ai_api_key} onChange={e => f('ai_api_key', e.target.value)} autoComplete="new-password" placeholder={t('optional')} />
-              <p className="settings-row-sub ai-inline-help">{t('aiApiKeyHint')}</p>
-            </div>
-          </div>
 
-          <div className="ai-number-grid">
-            <div className="form-field">
-              <label className="form-label">{t('aiTimeout')}</label>
-              <input className="form-input" type="number" min="60" max="1800" value={cfg.ai_timeout} onChange={e => f('ai_timeout', e.target.value)} />
-            </div>
-            <div className="form-field">
-              <label className="form-label">{t('aiMaxPages')}</label>
-              <input className="form-input" type="number" min="1" max="30" value={cfg.ai_max_pages} onChange={e => f('ai_max_pages', e.target.value)} />
-            </div>
-          </div>
-        </div>}
+              <div className="st-form-grid">
+                <Field label={t('aiBaseUrl')} htmlFor="ai-base-url" hint={t('aiBaseUrlHint')} span="full">
+                  <input id="ai-base-url" className="form-input" value={cfg.ai_base_url} onChange={e => f('ai_base_url', e.target.value)} placeholder="https://api.openai.com/v1" />
+                </Field>
+                <Field label={t('aiModel')} htmlFor="ai-model" span="half"
+                  hint={modelStatus === 'loaded' ? t('modelsLoaded').replace('{COUNT}', String(models.length)) : modelStatus === 'empty' ? t('noModelsFound') : undefined}>
+                  <div className="ai-model-row">
+                    {models.length > 0 ? (
+                      <select id="ai-model" className="form-input" value={cfg.ai_model} onChange={e => f('ai_model', e.target.value)}>
+                        {!cfg.ai_model && <option value="">{t('selectModel')}</option>}
+                        {cfg.ai_model && !models.includes(cfg.ai_model) && <option value={cfg.ai_model}>{cfg.ai_model}</option>}
+                        {models.map(model => <option key={model} value={model}>{model}</option>)}
+                      </select>
+                    ) : (
+                      <input id="ai-model" className="form-input" value={cfg.ai_model} onChange={e => f('ai_model', e.target.value)} placeholder="gpt-4o-mini, llava, qwen2.5-vl" />
+                    )}
+                    <button type="button" className="btn-secondary ai-model-refresh" onClick={() => loadModels(cfg)} disabled={modelsLoading || !cfg.ai_base_url} title={t('refreshModels')} aria-label={t('refreshModels')}>
+                      <RefreshCw size={15} className={modelsLoading ? 'spin-icon' : ''} />
+                    </button>
+                  </div>
+                  {modelStatus?.startsWith('error:') && <Notice tone="error">{modelStatus.slice(6)}</Notice>}
+                </Field>
+                <Field label={t('aiApiKey')} htmlFor="ai-api-key" hint={t('aiApiKeyHint')} span="half">
+                  <input id="ai-api-key" className="form-input" type="password" value={cfg.ai_api_key} onChange={e => f('ai_api_key', e.target.value)} autoComplete="new-password" placeholder={t('optional')} />
+                </Field>
+              </div>
+            </>
+          )}
+        </Card>
 
-        {cfg.ai_provider === 'chatgpt_subscription' && <div className="ai-settings-card ai-number-grid">
-          <div className="form-field"><label className="form-label">{t('aiTimeout')}</label><input className="form-input" type="number" min="60" max="1800" value={cfg.ai_timeout} onChange={e => f('ai_timeout', e.target.value)} /></div>
-          <div className="form-field"><label className="form-label">{t('aiMaxPages')}</label><input className="form-input" type="number" min="1" max="30" value={cfg.ai_max_pages} onChange={e => f('ai_max_pages', e.target.value)} /></div>
-        </div>}
-        {cfg.ai_provider !== 'chatgpt_subscription' && <div className="ai-settings-card">
-          <div className="ai-card-heading">
-            <div>
-              <h4>{t('aiGenerationSettings')}</h4>
-              <p>{t('aiGenerationSettingsSub')}</p>
-            </div>
-          </div>
-          <div className="ai-number-grid ai-generation-grid">
-            <div className="form-field">
-              <label className="form-label">{t('aiMaxOutputTokens')}</label>
-              <input className="form-input" type="number" min="64" max="131072" step="64" value={cfg.ai_max_output_tokens} onChange={e => f('ai_max_output_tokens', e.target.value)} />
-            </div>
-            <div className="form-field">
-              <label className="form-label">{t('aiScanTemperature')}</label>
-              <input className="form-input" type="number" min="0" max="2" step="0.01" value={cfg.ai_scan_temperature} onChange={e => f('ai_scan_temperature', e.target.value)} />
-            </div>
-            <div className="form-field">
-              <label className="form-label">{t('aiCleanupTemperature')}</label>
-              <input className="form-input" type="number" min="0" max="2" step="0.01" value={cfg.ai_cleanup_temperature} onChange={e => f('ai_cleanup_temperature', e.target.value)} />
-            </div>
-          </div>
-          <p className="settings-row-sub ai-inline-help">{t('aiGenerationSettingsHint')}</p>
-        </div>}
+        <Card id="ai-limits" title={t('aiLimits')} description={t('aiLimitsSub')}>
+          {limitsFields}
+        </Card>
 
-        <div className="ai-settings-card">
-          <div className="ai-card-heading ai-card-heading-row">
-            <div>
-              <h4>{t('aiPrompt')}</h4>
-              <p>{t('aiPromptModeSub')}</p>
+        {!isChatGPT && (
+          <Card id="ai-generation" title={t('aiGenerationSettings')} description={t('aiGenerationSettingsSub')}>
+            <div className="st-form-grid st-form-grid--thirds">
+              <Field label={t('aiMaxOutputTokens')} htmlFor="ai-max-tokens">
+                <input id="ai-max-tokens" className="form-input" type="number" min="64" max="131072" step="64" value={cfg.ai_max_output_tokens} onChange={e => f('ai_max_output_tokens', e.target.value)} />
+              </Field>
+              <Field label={t('aiScanTemperature')} htmlFor="ai-scan-temp">
+                <input id="ai-scan-temp" className="form-input" type="number" min="0" max="2" step="0.01" value={cfg.ai_scan_temperature} onChange={e => f('ai_scan_temperature', e.target.value)} />
+              </Field>
+              <Field label={t('aiCleanupTemperature')} htmlFor="ai-cleanup-temp">
+                <input id="ai-cleanup-temp" className="form-input" type="number" min="0" max="2" step="0.01" value={cfg.ai_cleanup_temperature} onChange={e => f('ai_cleanup_temperature', e.target.value)} />
+              </Field>
             </div>
-            <div className="ai-segmented">
-              <button className={cfg.ai_prompt_mode !== 'custom' ? 'active' : ''} onClick={() => f('ai_prompt_mode', 'default')}>{t('default')}</button>
-              <button className={cfg.ai_prompt_mode === 'custom' ? 'active' : ''} onClick={() => f('ai_prompt_mode', 'custom')}>{t('custom')}</button>
-            </div>
-          </div>
-          <div className="form-field">
-            <label className="form-label">{cfg.ai_prompt_mode === 'custom' ? t('aiCustomPrompt') : t('aiDefaultPromptPreview')}</label>
+            <p className="st-field-hint">{t('aiGenerationSettingsHint')}</p>
+          </Card>
+        )}
+
+        <Card
+          id="ai-prompt"
+          title={t('aiPrompt')}
+          description={t('aiPromptModeSub')}
+          actions={(
+            <Segmented
+              size="sm"
+              label={t('aiPrompt')}
+              value={cfg.ai_prompt_mode === 'custom' ? 'custom' : 'default'}
+              onChange={value => f('ai_prompt_mode', value)}
+              options={[{ value: 'default', label: t('default') }, { value: 'custom', label: t('custom') }]}
+            />
+          )}
+        >
+          <Field
+            label={cfg.ai_prompt_mode === 'custom' ? t('aiCustomPrompt') : t('aiDefaultPromptPreview')}
+            htmlFor="ai-prompt-text"
+            hint={cfg.ai_prompt_mode === 'custom' ? t('aiCustomPromptHint') : t('aiDefaultPromptHint').replace('{LANGUAGE}', language)}
+          >
             <textarea
+              id="ai-prompt-text"
               className="form-input form-textarea ai-prompt-textarea"
-              value={cfg.ai_prompt_mode === 'custom' ? cfg.ai_custom_prompt : cfg.ai_provider === 'chatgpt_subscription' && cfg.ai_chatgpt_mode !== 'legacy' ? formattedPrompt : t('defaultOcrPrompt')}
+              value={cfg.ai_prompt_mode === 'custom' ? cfg.ai_custom_prompt : isChatGPT && cfg.ai_chatgpt_mode !== 'legacy' ? formattedPrompt : t('defaultOcrPrompt')}
               onChange={e => f('ai_custom_prompt', e.target.value)}
               readOnly={cfg.ai_prompt_mode !== 'custom'}
               rows={7}
             />
-            <p className="settings-row-sub ai-inline-help">
-              {cfg.ai_prompt_mode === 'custom' ? t('aiCustomPromptHint') : t('aiDefaultPromptHint').replace('{LANGUAGE}', language)}
-            </p>
-          </div>
-        </div>
+          </Field>
+        </Card>
 
-        {(cfg.ai_provider !== 'chatgpt_subscription' || cfg.ai_chatgpt_mode === 'legacy') && <div className="ai-settings-card">
-          <div className="ai-card-heading ai-card-heading-row">
-            <div>
-              <h4>{t('aiCleanupWorkflow')}</h4>
-              <p>{t('aiCleanupWorkflowSub')}</p>
-            </div>
-            <button className={`theme-toggle ${cfg.ai_cleanup_enabled === 'true' ? 'dark' : ''}`}
-              onClick={() => f('ai_cleanup_enabled', cfg.ai_cleanup_enabled === 'true' ? 'false' : 'true')}>
-              <span className="theme-toggle-knob" />
-            </button>
-          </div>
-          <div className="form-field">
-            <label className="form-label">{t('aiCleanupPrompt')}</label>
-            <textarea
-              className="form-input form-textarea ai-prompt-textarea"
-              value={cfg.ai_cleanup_enabled === 'true' ? cfg.ai_cleanup_custom_prompt : t('defaultAiCleanupPrompt')}
-              onChange={e => f('ai_cleanup_custom_prompt', e.target.value)}
-              placeholder={t('defaultAiCleanupPrompt')}
-              readOnly={cfg.ai_cleanup_enabled !== 'true'}
-              rows={7}
-            />
-            <p className="settings-row-sub ai-inline-help">
-              {cfg.ai_cleanup_enabled === 'true' ? t('aiCleanupPromptHint') : t('aiCleanupDisabledHint')}
-            </p>
-          </div>
-        </div>
+        {(!isChatGPT || cfg.ai_chatgpt_mode === 'legacy') && (
+          <Card
+            id="ai-cleanup"
+            title={t('aiCleanupWorkflow')}
+            description={t('aiCleanupWorkflowSub')}
+            actions={<Switch checked={cfg.ai_cleanup_enabled === 'true'} label={t('aiCleanupWorkflow')} onChange={on => f('ai_cleanup_enabled', on ? 'true' : 'false')} />}
+          >
+            <Field
+              label={t('aiCleanupPrompt')}
+              htmlFor="ai-cleanup-text"
+              hint={cfg.ai_cleanup_enabled === 'true' ? t('aiCleanupPromptHint') : t('aiCleanupDisabledHint')}
+            >
+              <textarea
+                id="ai-cleanup-text"
+                className="form-input form-textarea ai-prompt-textarea"
+                value={cfg.ai_cleanup_enabled === 'true' ? cfg.ai_cleanup_custom_prompt : t('defaultAiCleanupPrompt')}
+                onChange={e => f('ai_cleanup_custom_prompt', e.target.value)}
+                placeholder={t('defaultAiCleanupPrompt')}
+                readOnly={cfg.ai_cleanup_enabled !== 'true'}
+                rows={7}
+              />
+            </Field>
+          </Card>
+        )}
 
-        }
-        {status === 'saved' && <p className="status-success">{t('saved')}</p>}
-        {status?.startsWith('test_ok:') && <p className="status-success">{t('aiTestOk')} {status.slice(8)}</p>}
-        {status?.startsWith('error:') && <p className="status-error">{status.slice(6)}</p>}
-
-        <div className="mail-test-row">
-          <button className="btn-primary" onClick={handleSave} disabled={saving}>{saving ? t('saving') : t('saveSettings')}</button>
-          <button className="btn-secondary" onClick={handleTest} disabled={testing || (cfg.ai_provider === 'chatgpt_subscription' ? !cfg.ai_chatgpt_model : (!cfg.ai_base_url || !cfg.ai_model))}>
+        <div className="st-savebar">
+          <div className="st-savebar-status">
+            {status === 'saved' && <Notice tone="success">{t('saved')}</Notice>}
+            {status?.startsWith('test_ok:') && <Notice tone="success">{t('aiTestOk')} {status.slice(8)}</Notice>}
+            {status?.startsWith('error:') && <Notice tone="error">{status.slice(6)}</Notice>}
+          </div>
+          <button type="button" className="btn-secondary btn-icon-label" onClick={handleTest} disabled={testing || (isChatGPT ? !cfg.ai_chatgpt_model : (!cfg.ai_base_url || !cfg.ai_model))}>
             <Send size={15} /> {testing ? t('testing') : t('testConnection')}
           </button>
+          <button type="button" className="btn-primary" onClick={handleSave} disabled={saving}>{saving ? t('saving') : t('saveSettings')}</button>
         </div>
       </div>
-    </div>
+
+      <AITaskSettings />
+    </SectionShell>
   );
 }
 
-/* ─── 2FA Admin Section ───────────────────────────────────────────────────── */
-function TwoFASection() {
+/* ─── Security Section (Admin: 2FA status + single sign-on) ───────────────── */
+function SecuritySection({ item }) {
   const { t } = useApp();
   const [users, setUsers]   = useState([]);
   const [loading, setLoading] = useState(true);
   const [resetting, setResetting] = useState(null);
+  const [error, setError] = useState('');
 
   const load = () => {
     setLoading(true);
-    fetch2FAStatus().then(setUsers).catch(console.error).finally(() => setLoading(false));
+    fetch2FAStatus().then(setUsers).catch(e => setError(e.message)).finally(() => setLoading(false));
   };
   useEffect(() => { load(); }, []);
 
   const handleReset = async (uid, uname) => {
     if (!window.confirm(t('reset2FAConfirm').replace('{USERNAME}', uname))) return;
     setResetting(uid);
+    setError('');
     try {
       await adminReset2FA(uid);
       load();
-    } catch (e) { alert(e.message); }
+    } catch (e) { setError(e.message); }
     finally { setResetting(null); }
   };
 
+  const enabledCount = users.filter(u => u.totp_enabled).length;
+
   return (
-    <div className="settings-section">
-      <h3 className="section-heading">{t('admin2FA')}</h3>
-      <p className="settings-row-sub" style={{ marginBottom: '1.5rem' }}>{t('twoFAAdminDesc')}</p>
-      {loading ? <p className="loading-text">Loading…</p> : (
-        <div className="user-list">
-          {users.map(u => (
-            <div key={u.id} className="user-row">
-              <div className="user-row-avatar">{u.username[0].toUpperCase()}</div>
-              <div className="user-row-info">
-                <span className="user-row-name">{u.username}</span>
-                <span className={`user-role-badge ${u.totp_enabled ? 'admin' : ''}`}>
-                  {u.totp_enabled
-                    ? <><CheckCircle size={12} style={{ marginRight: 4 }} />{t('twoFAActive')}</>
-                    : <><XCircle size={12} style={{ marginRight: 4 }} />{t('twoFANotSet')}</>
-                  }
-                </span>
-              </div>
-              <div className="user-row-actions">
-                {u.totp_enabled && (
-                  <button className="icon-btn danger" title={t('reset2FA')} disabled={resetting === u.id}
-                    onClick={() => handleReset(u.id, u.username)}>
-                    <KeyRound size={16} />
-                  </button>
-                )}
-              </div>
-            </div>
-          ))}
-        </div>
-      )}
-    </div>
+    <SectionShell item={item}>
+      <Card
+        id="security-2fa"
+        icon={<Fingerprint size={18} />}
+        title={t('twoFA')}
+        description={t('twoFAAdminDesc')}
+        className="st-card--list"
+        actions={!loading && <Pill tone="neutral">{enabledCount}/{users.length}</Pill>}
+      >
+        <Notice tone="error">{error}</Notice>
+        {loading ? <LoadingBlock label={loadingLabel(t)} /> : (
+          <ul className="st-list">
+            {users.map(u => (
+              <li key={u.id} className="st-list-row">
+                <span className="st-avatar" aria-hidden="true">{u.username[0].toUpperCase()}</span>
+                <div className="st-list-main">
+                  <div className="st-list-title">
+                    <strong>{u.username}</strong>
+                    <Pill tone={u.totp_enabled ? 'success' : 'neutral'} icon={u.totp_enabled ? <CheckCircle2 size={13} /> : <XCircle size={13} />}>
+                      {u.totp_enabled ? t('twoFAActive') : t('twoFANotSet')}
+                    </Pill>
+                  </div>
+                </div>
+                <div className="st-list-actions">
+                  {u.totp_enabled && (
+                    <button type="button" className="btn-ghost-danger btn-icon-label" disabled={resetting === u.id}
+                      onClick={() => handleReset(u.id, u.username)}>
+                      <RotateCcw size={14} />{t('reset2FA')}
+                    </button>
+                  )}
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Card>
+      <OidcAdminSettings />
+    </SectionShell>
   );
 }
 
 /* ─── GitHub Releases Section (Admin) ───────────────────────────────────── */
-function AnnouncementsSection() {
+const releaseMarkdownComponents = {
+  a: ({ node, ...props }) => <a {...props} target="_blank" rel="noreferrer noopener" />,
+  img: () => null,
+};
+
+function AnnouncementsSection({ item }) {
   const { t, language } = useApp();
   const [releaseData, setReleaseData] = useState({ items: [] });
   const [loading, setLoading]         = useState(true);
@@ -1579,7 +1625,7 @@ function AnnouncementsSection() {
   const load = () => {
     setLoading(true);
     setError('');
-    listReleases()
+    return listReleases()
       .then(setReleaseData)
       .catch(e => setError(e.message || t('releaseLoadError')))
       .finally(() => setLoading(false));
@@ -1604,58 +1650,62 @@ function AnnouncementsSection() {
   };
 
   return (
-    <div className="settings-section">
-      <div className="section-heading-row">
-        <h3 className="section-heading">{t('githubReleaseNotes')}</h3>
-        <button className="btn-primary btn-icon-label" onClick={handleSync} disabled={syncing}>
+    <SectionShell
+      item={item}
+      actions={(
+        <button type="button" className="btn-secondary btn-icon-label" onClick={handleSync} disabled={syncing}>
           <RefreshCw size={15} className={syncing ? 'spin-icon' : ''} />
           {syncing ? t('syncingReleases') : t('syncReleases')}
         </button>
-      </div>
-      <p className="settings-row-sub" style={{ marginBottom: '1.25rem' }}>
-        {t('githubReleaseNotesSub')}
-      </p>
-      {releaseData.last_sync_at && (
-        <p className="settings-row-sub" style={{ marginBottom: '0.75rem' }}>
-          {t('lastSynced')}: {formatDate(releaseData.last_sync_at)}
-        </p>
       )}
-      {(error || releaseData.last_sync_error) && (
-        <p className="status-error">{error || releaseData.last_sync_error}</p>
+      meta={releaseData.last_sync_at && (
+        <><Info size={14} aria-hidden="true" />{t('lastSynced')}: {formatDate(releaseData.last_sync_at)}</>
       )}
+    >
+      <Notice tone="error">{error || releaseData.last_sync_error}</Notice>
 
       {loading ? (
-        <p className="loading-text">Loading…</p>
-      ) : releaseData.items?.length === 0 ? (
-        <p className="settings-row-sub">{t('noGithubReleases')}</p>
+        <LoadingBlock label={loadingLabel(t)} />
+      ) : !releaseData.items?.length ? (
+        <Card><p className="st-empty">{t('noGithubReleases')}</p></Card>
       ) : (
-        <div className="announcement-history">
-          {releaseData.items.map(release => (
-            <div key={release.id} className="announcement-history-item">
-              <div className="announcement-history-title">
-                <Github size={15} />
-                <span>{release.title || release.name || release.tag_name}</span>
-                {release.prerelease && <em>{t('releasePrerelease')}</em>}
-              </div>
-              {release.body && <div className="announcement-history-body">{release.body}</div>}
-              <div className="announcement-history-meta">
-                <strong>{release.tag_name}</strong> · {formatDate(release.published_at || release.created_at)}
+        <div className="release-list">
+          {releaseData.items.map((release, index) => (
+            <details key={release.id} className="st-card release-card" open={index === 0}>
+              <summary className="release-summary">
+                <span className="st-list-icon" aria-hidden="true"><Github size={17} /></span>
+                <span className="release-summary-copy">
+                  <strong>{release.title || release.name || release.tag_name}</strong>
+                  <small>{release.tag_name} · {formatDate(release.published_at || release.created_at)}</small>
+                </span>
+                {index === 0 && <Pill tone="ink">{t('releaseLatest')}</Pill>}
+                {release.prerelease && <Pill tone="accent">{t('releasePrerelease')}</Pill>}
+                <ChevronDown className="release-chevron" size={18} aria-hidden="true" />
+              </summary>
+              <div className="release-body">
+                {release.body && (
+                  <div className="release-markdown">
+                    <ReactMarkdown skipHtml remarkPlugins={[remarkGfm]} components={releaseMarkdownComponents}>
+                      {release.body}
+                    </ReactMarkdown>
+                  </div>
+                )}
                 {release.html_url && (
-                  <a href={release.html_url} target="_blank" rel="noreferrer">
-                    <ExternalLink size={13} /> {t('openOnGitHub')}
+                  <a className="release-link" href={release.html_url} target="_blank" rel="noreferrer noopener">
+                    <ExternalLink size={14} /> {t('openOnGitHub')}
                   </a>
                 )}
               </div>
-            </div>
+            </details>
           ))}
         </div>
       )}
-    </div>
+    </SectionShell>
   );
 }
 
 /* ─── Recipes Section (Admin: PDF settings + bulk migration) ─────────────── */
-function RecipesSection() {
+function RecipesSection({ item }) {
   const { t } = useApp();
   const [cfg, setCfg]       = useState({ recipes_auto_convert_to_pdf: 'false' });
   const [loading, setLoading] = useState(true);
@@ -1669,19 +1719,23 @@ function RecipesSection() {
   useEffect(() => {
     fetchRecipeSettings()
       .then(data => setCfg(prev => ({ ...prev, ...data })))
-      .catch(console.error)
+      .catch(e => setStatus('error:' + e.message))
       .finally(() => setLoading(false));
   }, []);
 
-  const f = (key, value) => setCfg(prev => ({ ...prev, [key]: value }));
-
-  const handleSave = async () => {
+  // The only option here is a switch, so it saves as soon as it changes.
+  const toggleAutoConvert = async (on) => {
+    const previous = cfg;
+    const next = { ...cfg, recipes_auto_convert_to_pdf: on ? 'true' : 'false' };
+    setCfg(next);
     setSaving(true); setStatus(null);
     try {
-      await saveRecipeSettings(cfg);
+      await saveRecipeSettings(next);
       setStatus('saved');
-    } catch (e) { setStatus('error:' + e.message); }
-    finally { setSaving(false); }
+    } catch (e) {
+      setCfg(previous);
+      setStatus('error:' + e.message);
+    } finally { setSaving(false); }
   };
 
   const loadJobStatus = useCallback(async () => {
@@ -1732,75 +1786,65 @@ function RecipesSection() {
   let results = [];
   try { results = JSON.parse(job?.results_json || '[]'); } catch { /* ignore malformed results */ }
 
-  if (loading) return <div className="settings-section"><p className="loading-text">Loading…</p></div>;
+  if (loading) return <SectionShell item={item}><LoadingBlock label={loadingLabel(t)} /></SectionShell>;
+
+  const percent = job?.total ? Math.round((job.processed / job.total) * 100) : 0;
 
   return (
-    <div className="settings-section">
-      <h3 className="section-heading">{t('adminRecipes')}</h3>
-      <p className="settings-row-sub" style={{ marginBottom: '1.5rem' }}>{t('adminRecipesDesc')}</p>
+    <SectionShell item={item}>
+      <Card
+        id="recipes-auto"
+        title={t('autoConvertToPdf')}
+        description={t('autoConvertToPdfSub')}
+        actions={<Switch checked={cfg.recipes_auto_convert_to_pdf === 'true'} disabled={saving} label={t('autoConvertToPdf')} onChange={toggleAutoConvert} />}
+      >
+        {status ? <StatusNotice status={status} success={t('saved')} /> : null}
+      </Card>
 
-      <div className="form-stack">
-        <div className="settings-row">
-          <div className="settings-row-info">
-            <p className="settings-row-label">{t('autoConvertToPdf')}</p>
-            <p className="settings-row-sub">{t('autoConvertToPdfSub')}</p>
-          </div>
-          <button className={`theme-toggle ${cfg.recipes_auto_convert_to_pdf === 'true' ? 'dark' : ''}`}
-            onClick={() => f('recipes_auto_convert_to_pdf', cfg.recipes_auto_convert_to_pdf === 'true' ? 'false' : 'true')}>
-            <span className="theme-toggle-knob" />
+      <Card
+        id="recipes-migrate"
+        icon={<RotateCcw size={18} />}
+        title={t('migratePdfTitle')}
+        description={t('migratePdfSub')}
+        actions={running ? (
+          <button type="button" className="btn-secondary btn-icon-label" onClick={handleCancelMigration}>
+            <XCircle size={15} /> {t('cancelMigration')}
           </button>
-        </div>
-
-        {status === 'saved' && <p className="status-success">{t('saved')}</p>}
-        {status?.startsWith('error:') && <p className="status-error">{status.slice(6)}</p>}
-
-        <button className="btn-primary" onClick={handleSave} disabled={saving}>
-          {saving ? t('saving') : t('saveSettings')}
-        </button>
-
-        <div className="settings-divider" />
-
-        <div className="section-heading-row">
-          <h4 className="section-subheading">{t('migratePdfTitle')}</h4>
-          {running ? (
-            <button className="btn-secondary btn-icon-label" onClick={handleCancelMigration}>
-              <XCircle size={15} /> {t('cancelMigration')}
-            </button>
-          ) : (
-            <button className="btn-primary btn-icon-label" onClick={handleStartMigration} disabled={starting}>
-              <RotateCcw size={15} className={starting ? 'spin-icon' : ''} />
-              {starting ? t('startingMigration') : t('migratePdfButton')}
-            </button>
-          )}
-        </div>
-        <p className="settings-row-sub" style={{ marginBottom: '1rem' }}>{t('migratePdfSub')}</p>
-        <p className="settings-row-sub migration-caveat">{t('migratePdfCaveat')}</p>
-
-        {jobError && <p className="status-error">{jobError}</p>}
+        ) : (
+          <button type="button" className="btn-primary btn-icon-label" onClick={handleStartMigration} disabled={starting}>
+            <RotateCcw size={15} className={starting ? 'spin-icon' : ''} />
+            {starting ? t('startingMigration') : t('migratePdfButton')}
+          </button>
+        )}
+      >
+        <Notice tone="info" live={false}>{t('migratePdfCaveat')}</Notice>
+        <Notice tone="error">{jobError}</Notice>
 
         {job && (
-          <div className="migration-status-card">
+          <div className="st-inset migration-status">
             {running && (
               <>
-                <p className="settings-row-sub">
-                  {t('migrationProgress')}: {job.processed}/{job.total}
-                  {job.current_recipe_title ? ` — ${job.current_recipe_title}` : ''}
-                </p>
-                <div className="migration-progress-bar">
-                  <div
-                    className="migration-progress-fill"
-                    style={{ width: `${job.total ? Math.round((job.processed / job.total) * 100) : 0}%` }}
-                  />
+                <div className="migration-progress-head">
+                  <span>{t('migrationProgress')}: {job.processed}/{job.total}{job.current_recipe_title ? ` — ${job.current_recipe_title}` : ''}</span>
+                  <strong>{percent}%</strong>
+                </div>
+                <div className="migration-progress-bar" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent}>
+                  <div className="migration-progress-fill" style={{ width: `${percent}%` }} />
                 </div>
               </>
             )}
             {!running && job.status && job.status !== 'interrupted' && (
-              <p className="settings-row-sub">
-                {t('migrationFinished')} — {t('migrationConverted')}: {job.converted}, {t('migrationSkipped')}: {job.skipped_up_to_date + job.skipped_manual_pdf}, {t('migrationFailed')}: {job.failed}
-              </p>
+              <>
+                <p className="migration-finished">{t('migrationFinished')}</p>
+                <dl className="migration-stats">
+                  <div><dt>{t('migrationConverted')}</dt><dd>{job.converted}</dd></div>
+                  <div><dt>{t('migrationSkipped')}</dt><dd>{(job.skipped_up_to_date || 0) + (job.skipped_manual_pdf || 0)}</dd></div>
+                  <div><dt>{t('migrationFailed')}</dt><dd className={job.failed ? 'is-bad' : ''}>{job.failed}</dd></div>
+                </dl>
+              </>
             )}
             {!running && job.status === 'interrupted' && (
-              <p className="status-error">{t('migrationInterrupted')}</p>
+              <Notice tone="error">{t('migrationInterrupted')}</Notice>
             )}
             {results.length > 0 && (
               <ul className="migration-results-list">
@@ -1813,8 +1857,8 @@ function RecipesSection() {
             )}
           </div>
         )}
-      </div>
-    </div>
+      </Card>
+    </SectionShell>
   );
 }
 
@@ -1828,7 +1872,8 @@ function AddUserModal({ t, onClose, onAdded }) {
   const [saving, setSaving]     = useState(false);
   const [createdUser, setCreatedUser] = useState(null); // {id, username, email, password} after create
 
-  const handleCreate = async () => {
+  const handleCreate = async (event) => {
+    event?.preventDefault();
     if (!username || !password) return;
     setSaving(true); setError('');
     try {
@@ -1854,23 +1899,25 @@ function AddUserModal({ t, onClose, onAdded }) {
 
   return (
     <div className="modal-overlay modal-overlay--bottom-mobile" onClick={onClose}>
-      <div className="settings-modal" onClick={e => e.stopPropagation()}>
-        <div className="modal-header"><h3>{t('addUser')}</h3><button className="modal-close" onClick={onClose}><X size={20} /></button></div>
+      <form className="settings-modal" role="dialog" aria-modal="true" aria-labelledby="add-user-title" onClick={e => e.stopPropagation()} onSubmit={handleCreate}>
+        <div className="modal-header"><h3 id="add-user-title">{t('addUser')}</h3><button type="button" className="modal-close" onClick={onClose} aria-label={t('cancel')}><X size={20} /></button></div>
         <div className="modal-body">
-          <div className="form-field"><label className="form-label">{t('username')}</label><input className="form-input" value={username} onChange={e => setUsername(e.target.value)} autoFocus /></div>
-          <div className="form-field"><label className="form-label">{t('password')}</label><input className="form-input" type="password" value={password} onChange={e => setPassword(e.target.value)} /></div>
+          <div className="form-field"><label className="form-label" htmlFor="new-user-name">{t('username')}</label><input id="new-user-name" className="form-input" value={username} onChange={e => setUsername(e.target.value)} autoComplete="off" autoFocus /></div>
+          <div className="form-field"><label className="form-label" htmlFor="new-user-pw">{t('password')}</label><input id="new-user-pw" className="form-input" type="password" value={password} onChange={e => setPassword(e.target.value)} autoComplete="new-password" /></div>
           <div className="form-field">
-            <label className="form-label">{t('email')} <span className="form-label-optional">({t('optional')})</span></label>
-            <input className="form-input" type="email" value={email} onChange={e => setEmail(e.target.value)} placeholder="user@example.com" />
+            <label className="form-label" htmlFor="new-user-email">{t('email')} <span className="form-label-optional">({t('optional')})</span></label>
+            <input id="new-user-email" className="form-input" type="email" value={email} onChange={e => setEmail(e.target.value)} placeholder="user@example.com" />
           </div>
-          <label className="checkbox-row"><input type="checkbox" checked={isAdmin} onChange={e => setIsAdmin(e.target.checked)} /><span>{t('isAdmin')}</span></label>
-          {error && <p className="status-error">{error}</p>}
+          <Row label={t('isAdmin')}>
+            <Switch checked={isAdmin} onChange={setIsAdmin} label={t('isAdmin')} />
+          </Row>
+          {error && <Notice tone="error">{error}</Notice>}
         </div>
         <div className="modal-footer">
-          <button className="btn-secondary" onClick={onClose}>{t('cancel')}</button>
-          <button className="btn-primary" onClick={handleCreate} disabled={saving || !username || !password}>{saving ? t('saving') : t('createUser')}</button>
+          <button type="button" className="btn-secondary" onClick={onClose}>{t('cancel')}</button>
+          <button type="submit" className="btn-primary" disabled={saving || !username || !password}>{saving ? t('saving') : t('createUser')}</button>
         </div>
-      </div>
+      </form>
     </div>
   );
 }
@@ -1894,27 +1941,26 @@ function WelcomeMailModal({ t, user, onDone }) {
 
   return (
     <div className="modal-overlay modal-overlay--bottom-mobile">
-      <div className="settings-modal" onClick={e => e.stopPropagation()}>
+      <div className="settings-modal" role="dialog" aria-modal="true" aria-labelledby="welcome-mail-title" onClick={e => e.stopPropagation()}>
         <div className="modal-header">
-          <h3>{t('userCreated')}</h3>
+          <h3 id="welcome-mail-title">{t('userCreated')}</h3>
         </div>
         <div className="modal-body">
           <p className="modal-hint">
             {t('userCreatedMessage').replace('{USERNAME}', user.username)}
             {user.email && <> {t('sendWelcomeEmailPrompt').replace('{EMAIL}', user.email)}</>}
           </p>
-          {status === 'ok' && <p className="status-success">{t('welcomeEmailSent')}</p>}
-          {status?.startsWith('error:') && <p className="status-error">{status.slice(6)}</p>}
+          <StatusNotice status={status === 'ok' ? 'ok' : status} success={t('welcomeEmailSent')} />
         </div>
         <div className="modal-footer">
-          <button className="btn-secondary" onClick={onDone}>{t('skip')}</button>
+          {!status && <button type="button" className="btn-secondary" onClick={onDone}>{t('skip')}</button>}
           {!status && (
-            <button className="btn-primary" onClick={handleSend} disabled={sending}>
-              <Mail size={14} style={{ marginRight: 6 }} />
+            <button type="button" className="btn-primary btn-icon-label" onClick={handleSend} disabled={sending}>
+              <Mail size={15} />
               {sending ? t('sending') : t('sendWelcomeEmail')}
             </button>
           )}
-          {status && <button className="btn-primary" onClick={onDone}>{t('done')}</button>}
+          {status && <button type="button" className="btn-primary" onClick={onDone}>{t('done')}</button>}
         </div>
       </div>
     </div>
@@ -1927,7 +1973,8 @@ function EditEmailModal({ t, targetUser, onClose, onSaved }) {
   const [saving, setSaving] = useState(false);
   const [error, setError]   = useState('');
 
-  const handleSave = async () => {
+  const handleSave = async (event) => {
+    event?.preventDefault();
     setSaving(true); setError('');
     try {
       await updateUserEmail(targetUser.id, email.trim());
@@ -1937,23 +1984,23 @@ function EditEmailModal({ t, targetUser, onClose, onSaved }) {
 
   return (
     <div className="modal-overlay modal-overlay--bottom-mobile" onClick={onClose}>
-      <div className="settings-modal" onClick={e => e.stopPropagation()}>
+      <form className="settings-modal" role="dialog" aria-modal="true" aria-labelledby="edit-email-title" onClick={e => e.stopPropagation()} onSubmit={handleSave}>
         <div className="modal-header">
-          <h3>{t('email')} — {targetUser.username}</h3>
-          <button className="modal-close" onClick={onClose}><X size={20} /></button>
+          <h3 id="edit-email-title">{t('email')} — {targetUser.username}</h3>
+          <button type="button" className="modal-close" onClick={onClose} aria-label={t('cancel')}><X size={20} /></button>
         </div>
         <div className="modal-body">
           <div className="form-field">
-            <label className="form-label">{t('emailAddress')} <span className="form-label-optional">({t('leaveBlankToRemove')})</span></label>
-            <input className="form-input" type="email" value={email} onChange={e => setEmail(e.target.value)} autoFocus placeholder="user@example.com" />
+            <label className="form-label" htmlFor="edit-email-input">{t('emailAddress')} <span className="form-label-optional">({t('leaveBlankToRemove')})</span></label>
+            <input id="edit-email-input" className="form-input" type="email" value={email} onChange={e => setEmail(e.target.value)} autoFocus placeholder="user@example.com" />
           </div>
-          {error && <p className="status-error">{error}</p>}
+          {error && <Notice tone="error">{error}</Notice>}
         </div>
         <div className="modal-footer">
-          <button className="btn-secondary" onClick={onClose}>{t('cancel')}</button>
-          <button className="btn-primary" onClick={handleSave} disabled={saving}>{saving ? t('saving') : t('saveEmail')}</button>
+          <button type="button" className="btn-secondary" onClick={onClose}>{t('cancel')}</button>
+          <button type="submit" className="btn-primary" disabled={saving}>{saving ? t('saving') : t('saveEmail')}</button>
         </div>
-      </div>
+      </form>
     </div>
   );
 }
@@ -1998,19 +2045,20 @@ function TemplateEditorModal({ t, title, subjectKey, bodyKey, subject, body, req
 
   return (
     <div className="modal-overlay" onClick={onClose}>
-      <div className="settings-modal settings-modal--wide" onClick={e => e.stopPropagation()}>
+      <div className="settings-modal settings-modal--wide" role="dialog" aria-modal="true" aria-labelledby="template-editor-title" onClick={e => e.stopPropagation()}>
         <div className="modal-header">
-          <h3>{title}</h3>
-          <button className="modal-close" onClick={onClose}><X size={20} /></button>
+          <h3 id="template-editor-title">{title}</h3>
+          <button type="button" className="modal-close" onClick={onClose} aria-label={t('cancel')}><X size={20} /></button>
         </div>
         <div className="modal-body">
           <div className="form-field">
-            <label className="form-label">{t('emailSubject')}</label>
-            <input className="form-input" value={subj} onChange={e => { setSubj(e.target.value); setError(''); }} placeholder={t('emailSubjectPlaceholder')} />
+            <label className="form-label" htmlFor="template-subject">{t('emailSubject')}</label>
+            <input id="template-subject" className="form-input" value={subj} onChange={e => { setSubj(e.target.value); setError(''); }} placeholder={t('emailSubjectPlaceholder')} />
           </div>
-          <div className="form-field" style={{ marginTop: '0.75rem' }}>
-            <label className="form-label">{t('emailBody')}</label>
+          <div className="form-field">
+            <label className="form-label" htmlFor="template-body">{t('emailBody')}</label>
             <textarea
+              id="template-body"
               className="form-input form-textarea"
               value={bodyText}
               onChange={e => { setBody(e.target.value); setError(''); }}
@@ -2027,22 +2075,22 @@ function TemplateEditorModal({ t, title, subjectKey, bodyKey, subject, body, req
             ))}
             <span className="template-tokens-hint">{t('requiredTokensHint')}</span>
           </div>
-          {error && <p className="status-error" style={{ marginTop: '0.5rem' }}>{error}</p>}
+          {error && <Notice tone="error">{error}</Notice>}
 
-          <div className="settings-divider" style={{ margin: '1rem 0' }} />
-          <p className="settings-row-sub" style={{ marginBottom: '0.5rem' }}>{t('templateTestHint')}</p>
-          <div className="mail-test-row">
-            <input className="form-input" value={testTo} onChange={e => setTestTo(e.target.value)} placeholder="test@example.com" type="email" />
-            <button className="btn-secondary" onClick={handleTest} disabled={testing || !testTo}>
-              <Send size={15} /> {testing ? t('sending') : t('sendTestEmail')}
-            </button>
+          <div className="st-inset">
+            <p className="st-field-hint">{t('templateTestHint')}</p>
+            <div className="st-inline-form">
+              <input className="form-input" value={testTo} onChange={e => setTestTo(e.target.value)} placeholder="test@example.com" type="email" aria-label={t('mailTestPlaceholder')} />
+              <button type="button" className="btn-secondary btn-icon-label" onClick={handleTest} disabled={testing || !testTo}>
+                <Send size={15} /> {testing ? t('sending') : t('sendTestEmail')}
+              </button>
+            </div>
+            <StatusNotice status={testStatus} success={t('mailTestOk')} />
           </div>
-          {testStatus === 'ok' && <p className="status-success" style={{ marginTop: '0.5rem' }}>{t('mailTestOk')}</p>}
-          {testStatus?.startsWith('error:') && <p className="status-error" style={{ marginTop: '0.5rem' }}>{testStatus.slice(6)}</p>}
         </div>
         <div className="modal-footer">
-          <button className="btn-secondary" onClick={onClose}>{t('cancel')}</button>
-          <button className="btn-primary" onClick={handleSave}>{t('saveTemplate')}</button>
+          <button type="button" className="btn-secondary" onClick={onClose}>{t('cancel')}</button>
+          <button type="button" className="btn-primary" onClick={handleSave}>{t('saveTemplate')}</button>
         </div>
       </div>
     </div>
@@ -2056,7 +2104,8 @@ function ResetPasswordModal({ t, targetUser, onClose }) {
   const [saving, setSaving] = useState(false);
   const [error, setError]   = useState('');
 
-  const handleReset = async () => {
+  const handleReset = async (event) => {
+    event?.preventDefault();
     if (newPw.length < 4) { setError(t('passwordTooShort')); return; }
     setSaving(true); setError('');
     try { await adminResetPassword(targetUser.id, newPw); setDone(true); }
@@ -2065,26 +2114,26 @@ function ResetPasswordModal({ t, targetUser, onClose }) {
 
   return (
     <div className="modal-overlay modal-overlay--bottom-mobile" onClick={onClose}>
-      <div className="settings-modal" onClick={e => e.stopPropagation()}>
-        <div className="modal-header"><h3>{t('resetPassword')}</h3><button className="modal-close" onClick={onClose}><X size={20} /></button></div>
+      <form className="settings-modal" role="dialog" aria-modal="true" aria-labelledby="reset-pw-title" onClick={e => e.stopPropagation()} onSubmit={handleReset}>
+        <div className="modal-header"><h3 id="reset-pw-title">{t('resetPassword')}</h3><button type="button" className="modal-close" onClick={onClose} aria-label={t('cancel')}><X size={20} /></button></div>
         <div className="modal-body">
-          {done ? <p className="status-success">{t('passwordChanged')}</p> : (
+          {done ? <Notice tone="success">{t('passwordChanged')}</Notice> : (
             <><p className="modal-hint">{t('newUserPassword')}: <strong>{targetUser.username}</strong></p>
-              <div className="form-field"><label className="form-label">{t('newPassword')}</label><input className="form-input" type="password" value={newPw} onChange={e => setNewPw(e.target.value)} autoFocus /></div>
-              {error && <p className="status-error">{error}</p>}</>
+              <div className="form-field"><label className="form-label" htmlFor="reset-pw-input">{t('newPassword')}</label><input id="reset-pw-input" className="form-input" type="password" autoComplete="new-password" value={newPw} onChange={e => setNewPw(e.target.value)} autoFocus /></div>
+              {error && <Notice tone="error">{error}</Notice>}</>
           )}
         </div>
         <div className="modal-footer">
-          <button className="btn-secondary" onClick={onClose}>{t('cancel')}</button>
-          {!done && <button className="btn-primary" onClick={handleReset} disabled={saving || !newPw}>{saving ? t('saving') : t('savePassword')}</button>}
+          <button type="button" className={done ? 'btn-primary' : 'btn-secondary'} onClick={onClose}>{done ? t('done') : t('cancel')}</button>
+          {!done && <button type="submit" className="btn-primary" disabled={saving || !newPw}>{saving ? t('saving') : t('savePassword')}</button>}
         </div>
-      </div>
+      </form>
     </div>
   );
 }
 
 /* ─── Data Section ────────────────────────────────────────────────────────── */
-function DataSection() {
+function DataSection({ item }) {
   const { t } = useApp();
   const [exporting, setExporting] = useState(false);
   const [error, setError]         = useState('');
@@ -2097,19 +2146,21 @@ function DataSection() {
   };
 
   return (
-    <div className="settings-section">
-      <h3 className="section-heading">{t('dataSection')}</h3>
-      <div className="export-card">
-        <div className="export-card-text">
-          <p className="export-card-title">{t('exportTitle')}</p>
-          <p className="export-card-desc">{t('exportDescription')}</p>
-        </div>
-        <button className="btn-export" onClick={handleExport} disabled={exporting}>
-          <Download size={16} />
-          {exporting ? t('exporting') : t('exportBtn')}
-        </button>
-        {error && <p className="form-error">{error}</p>}
-      </div>
-    </div>
+    <SectionShell item={item}>
+      <Card
+        id="data-export"
+        icon={<Download size={18} />}
+        title={t('exportTitle')}
+        description={t('exportDescription')}
+        actions={(
+          <button type="button" className="btn-primary btn-icon-label" onClick={handleExport} disabled={exporting}>
+            <Download size={16} />
+            {exporting ? t('exporting') : t('exportBtn')}
+          </button>
+        )}
+      >
+        {error ? <Notice tone="error">{error}</Notice> : null}
+      </Card>
+    </SectionShell>
   );
 }

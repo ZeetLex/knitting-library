@@ -524,3 +524,42 @@
     padding-left: 12px;
   }
 }
+
+/* ── Rounded page header card ──────────────────────────────────────────────
+   Same look as the Home count tiles: a soft accent border, rounded corners
+   and a frosted surface, set in line with the page content instead of
+   running edge to edge. The frosted surface lives on a pseudo layer:
+   backdrop-filter on the toolbar itself would pin the fixed compact search
+   and filter sheets inside it. */
+.collection-toolbar {
+  margin: 8px 0 0;
+  padding: 0 clamp(14px, 1.6vw, 22px);
+  border: 1px solid color-mix(in srgb, var(--accent) 20%, var(--border));
+  border-radius: 20px;
+  background: transparent;
+  box-shadow: var(--shadow-sm);
+}
+
+.collection-toolbar::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: color-mix(in srgb, color-mix(in srgb, var(--accent) 5%, var(--card-bg)) 94%, transparent);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+  pointer-events: none;
+}
+
+.collection-toolbar-inner { padding: 16px 0; }
+
+@media (max-width: 640px) {
+  .collection-toolbar {
+    margin: 6px 0 0;
+    padding: 0 12px;
+    border-radius: 18px;
+  }
+
+  .collection-toolbar-inner { padding: 12px 0; }
+}

@@ -64,12 +64,12 @@ export function clampIndex(value, max) {
 }
 
 export function normalizeViewMode(value) {
-  return value === 'charts' ? 'review' : (value || 'original');
+  return ['charts', 'review'].includes(value) ? 'text' : (value || 'original');
 }
 
 function requestedViewTakesPrecedence(value) {
   const mode = normalizeViewMode(value);
-  return mode === 'review' || mode === 'text';
+  return mode === 'review' || mode === 'text' || mode === 'guided';
 }
 
 function resolveResumeView(saved, requested) {
@@ -77,14 +77,15 @@ function resolveResumeView(saved, requested) {
   return normalizeViewMode(saved?.viewMode || requested);
 }
 
-export function recipeViewAvailability(requested, aiEnabled, hasSavedText) {
+export function recipeViewAvailability(requested, aiEnabled, hasSavedText, hasGuided = false) {
   const showReview = aiEnabled === true;
-  const showText = showReview || hasSavedText === true;
+  // Keep the three primary destinations discoverable even before AI is set up.
+  const showText = true;
   return {
-    showTabs: showText,
+    showTabs: true,
     showText,
     showReview,
-    viewMode: requested === 'review' && showReview ? 'review'
+    viewMode: requested === 'guided' ? 'guided' : ['review', 'charts'].includes(requested) ? 'text'
       : requested === 'text' && showText ? 'text' : 'original',
   };
 }

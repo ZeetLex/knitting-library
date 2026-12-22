@@ -18,7 +18,7 @@
   "devDependencies": {
     "@vitejs/plugin-react": "4.7.0",
     "playwright": "^1.65.1",
-    "vite": "6.4.5"
+    "vite": "6.4.6"
   },
   "resolutions": {
     "ajv": "^8.11.0"
@@ -28,8 +28,13 @@
     "validate:locales": "node scripts/validate-locales.mjs",
     "build": "vite build",
     "preview": "vite preview",
-    "test:viewer": "node --test src/utils/recipeToolbar.test.mjs src/utils/viewerResume.test.mjs src/utils/readerPolicy.test.mjs",
+    "test:viewer": "node --test src/utils/recipeToolbar.test.mjs src/utils/viewerResume.test.mjs src/utils/readerPolicy.test.mjs src/utils/projectTime.test.mjs src/utils/helpSearch.test.mjs src/utils/projectProgress.test.mjs",
     "test:viewer:browser": "node scripts/test-recipe-toolbar-browser.cjs",
-    "test:navigation:browser": "node scripts/test-mobile-navigation-browser.cjs"
+    "test:text:browser": "node scripts/test-text-workflow-browser.cjs",
+    "test:drops:browser": "node scripts/test-drops-browser.cjs",
+    "test:navigation:browser": "node scripts/test-mobile-navigation-browser.cjs",
+    "test:projects:browser": "node scripts/test-projects-browser.cjs",
+    "test:guided": "node --test src/guided/units.test.mjs",
+    "test:guided:browser": "node scripts/test-guided-browser.cjs"
   }
 }

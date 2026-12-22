@@ -12,7 +12,7 @@
 # Logs are stored in ./logs
 #
 # PUID / PGID: files written to ./data and ./logs will be owned by this uid/gid
-# on the host. Unraid default is 99/100. Linux: check with: id YOUR_USERNAME
+# on the host, and the server runs as this user instead of root. Unraid default is 99/100. Linux: check with: id YOUR_USERNAME
 # Windows/Mac Docker Desktop: set to 0 or remove these lines.
 
 services:
@@ -46,6 +46,14 @@ services:
       - KNITTING_MAIL_FROM=${KNITTING_MAIL_FROM:-}
       - KNITTING_MAIL_SECURITY=${KNITTING_MAIL_SECURITY:-}
       - KNITTING_MAIL_ANNOUNCEMENTS_ENABLED=${KNITTING_MAIL_ANNOUNCEMENTS_ENABLED:-}
+      # Optional OpenID Connect configuration.
+      - KNITTING_OIDC_ISSUER=${KNITTING_OIDC_ISSUER:-}
+      - KNITTING_OIDC_APP_URL=${KNITTING_OIDC_APP_URL:-}
+      - KNITTING_OIDC_CLIENT_ID=${KNITTING_OIDC_CLIENT_ID:-}
+      - KNITTING_OIDC_CLIENT_SECRET=${KNITTING_OIDC_CLIENT_SECRET:-}
+      - KNITTING_OIDC_TOKEN_AUTH_METHOD=${KNITTING_OIDC_TOKEN_AUTH_METHOD:-}
+      - KNITTING_OIDC_LABEL=${KNITTING_OIDC_LABEL:-}
+      - KNITTING_OIDC_AUTO_CREATE=${KNITTING_OIDC_AUTO_CREATE:-}
     volumes:
       - ./data:/data
       - ./logs:/logs

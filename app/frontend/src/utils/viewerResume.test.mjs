@@ -2,19 +2,21 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { recipeViewAvailability } from './viewerResume.mjs';
 
-test('AI disabled without saved text hides the entire tab bar and rejects saved AI tabs', () => {
+test('AI disabled keeps text setup and guided destinations available', () => {
   for (const mode of ['original', 'text', 'review']) {
     assert.deepEqual(recipeViewAvailability(mode, false, false), {
-      showTabs: false, showText: false, showReview: false, viewMode: 'original',
+      showTabs: true, showText: true, showReview: false, viewMode: mode === 'original' ? 'original' : 'text',
     });
   }
+  assert.equal(recipeViewAvailability('guided', false, false).viewMode, 'guided');
 });
 
-test('AI disabled preserves saved text and original navigation, but excludes review', () => {
+test('legacy review links open saved text even with AI disabled', () => {
   assert.deepEqual(recipeViewAvailability('text', false, true), {
     showTabs: true, showText: true, showReview: false, viewMode: 'text',
   });
-  assert.equal(recipeViewAvailability('review', false, true).viewMode, 'original');
+  assert.equal(recipeViewAvailability('review', false, true).viewMode, 'text');
+  assert.equal(recipeViewAvailability('charts', false, true).viewMode, 'text');
   assert.equal(recipeViewAvailability('original', false, true).viewMode, 'original');
 });
 
@@ -22,13 +24,20 @@ test('AI enabled retains all recipe views with or without saved text', () => {
   for (const saved of [false, true]) {
     for (const mode of ['original', 'text', 'review']) {
       assert.deepEqual(recipeViewAvailability(mode, true, saved), {
-        showTabs: true, showText: true, showReview: true, viewMode: mode,
+        showTabs: true, showText: true, showReview: true, viewMode: mode === 'review' ? 'text' : mode,
       });
     }
   }
 });
 
 import { createLatestPayloadThrottle, mergeLocalViewerPresentation, normalizeViewerResume, pdfPagesReadyForAnchor, pdfScrollTopForAnchor, resolveRecipeSourceMode, resolveViewerResume } from './viewerResume.mjs';
+
+test('legacy saved and explicitly requested review views normalize to text', () => {
+  for (const mode of ['review', 'charts']) {
+    assert.equal(normalizeViewerResume({ viewMode: mode }).viewMode, 'text');
+    assert.equal(normalizeViewerResume(null, mode).viewMode, 'text');
+  }
+});
 
 test('prefers PDF when both formats exist and no source preference is saved', () => {
   const recipe = { has_pdf: true, has_images: true, preferred_source: 'pdf' };

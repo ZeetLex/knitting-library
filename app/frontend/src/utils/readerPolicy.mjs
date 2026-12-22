@@ -1,7 +1,7 @@
 import { BASE_PATH } from './basePath.mjs';
 
 const RECIPE_PATH = '/api/recipes/';
-const READER_IMAGE_PATH = /^\/api\/recipes\/[^/]+\/review-assets\//;
+const READER_IMAGE_PATH = /^\/api\/recipes\/[^/]+\/(?:review-assets\/|drops-assets\/image-\d{3}\.(?:jpg|png|gif|webp)$)/;
 
 export function safeRecipeImageUrl(value, origin, { basePath = BASE_PATH, legacy = false } = {}) {
   if (!value || /[\s\u0000-\u001f\u007f]/.test(value)) return '';

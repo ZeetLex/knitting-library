@@ -312,7 +312,7 @@ export default function UploadModal({ onClose, onSuccess }) {
         setStep('editing');
       } else {
         setStep('done');
-        setTimeout(onSuccess, 1200);
+        setTimeout(() => onSuccess(result), 1200);
       }
     } catch (e) {
       setError(e.message || t('uploadFailed'));
@@ -339,7 +339,7 @@ export default function UploadModal({ onClose, onSuccess }) {
       finalizeRecipeUpload(uploadedRecipe.id).catch(() => {});
     }
     setStep('done');
-    setTimeout(onSuccess, 300);
+    setTimeout(() => onSuccess(uploadedRecipe), 300);
   };
 
   const fileType  = files.length > 0 ? (files[0].type === 'application/pdf' ? 'pdf' : 'images') : null;

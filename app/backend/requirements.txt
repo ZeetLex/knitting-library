@@ -5,9 +5,13 @@ Pillow==13.0.0
 certifi==2026.10.19
 pdf2image==1.17.0
 httpx==0.28.1
+Authlib==1.9.12
 beautifulsoup4==4.13.4
 pyotp==2.9.0
 qrcode==8.0
 bcrypt==4.2.1
 PyJWT[crypto]==2.15.1
 cryptography==50.0.2
+
+pypdf==7.2.0
+jsonschema==4.25.1

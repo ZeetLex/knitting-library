@@ -77,8 +77,10 @@ export default function ChatGPTConnectionPanel({ model, onModelChange }) {
       {connection && !connection.helper_available && <p className="status-error">{t('chatgptError_helper_unavailable')}</p>}
       {connection?.helper_sha256 && <details><summary>{t('chatgptHelperChecksum')}</summary><code style={{ overflowWrap: 'anywhere' }}>{connection.helper_sha256}</code></details>}
       {step === 1 && <p className="status-success">{t('chatgptSetupDownloaded')}</p>}
-      <label className="form-label" htmlFor="chatgpt-import"><Upload size={15} /> {t('chatgptUploadConnection')}</label>
-      <input id="chatgpt-import" type="file" accept=".kl-chatgpt" onChange={importFile} disabled={busy} />
+      <label className={`btn-secondary file-pick-btn${busy ? ' is-disabled' : ''}`} htmlFor="chatgpt-import">
+        <Upload size={15} /> {t('chatgptUploadConnection')}
+        <input id="chatgpt-import" className="file-pick-input" type="file" accept=".kl-chatgpt" onChange={importFile} disabled={busy} />
+      </label>
       {connection?.connected && <button type="button" className="btn-secondary" disabled={busy} onClick={() => {
         if (!window.confirm(t('chatgptDisconnectConfirm'))) return;
         run(async () => { const result = await disconnectChatGPT(); setConnection({ ...result, helper_available: connection.helper_available, helper_sha256: connection.helper_sha256 });

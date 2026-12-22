@@ -2,7 +2,7 @@
 
 ## Supported Versions
 
-Knitting Library is currently beta software and is developed as a rolling project.
+Knitting Library is released in versions and is actively developed.
 
 Security fixes are normally applied to the latest release and the current `main` branch. Older releases may not receive security updates.
 

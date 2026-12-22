@@ -64,6 +64,45 @@ const assert = require('node:assert/strict');
   await assertRecipeNav();
  };
  await assertSurface('document','.pdf-pages-wrap');
+ const sourceSwitch=page.locator('.viewer-header .viewer-source-switch');
+ const pdfSource=sourceSwitch.getByRole('button',{name:'PDF',exact:true});
+ const imageSource=sourceSwitch.getByRole('button',{name:'Bilder',exact:true});
+ const assertSourceSwitchLayout=async()=>{
+  const result=await sourceSwitch.evaluate(control=>{
+   const header=control.closest('.viewer-header');
+   const box=el=>el.getBoundingClientRect();
+   const controls=[...header.querySelectorAll('.viewer-mode-tab,.viewer-source-switch button,.viewer-action-btn')].map(box);
+   return {
+    sameRow:controls.every(rect=>Math.abs(rect.y+rect.height/2-box(header).y-box(header).height/2)<2),
+    fits:box(control).left>=box(header.querySelector('.viewer-back')).right && box(control).right<=box(header.querySelector('.viewer-actions')).left,
+    readerGap:box(header.nextElementSibling).top-box(header).bottom,
+    headerWidth:box(header).width,
+    rows:controls.map(rect=>Math.round(rect.y+rect.height/2)),
+   };
+  });
+  assert(result.sameRow && result.fits,'Source control and recipe actions fit on one row '+JSON.stringify(result));
+  assert(Math.abs(result.readerGap)<1,'Recipe content starts directly below the header');
+ };
+ await page.setViewportSize({width:1440,height:900});
+ await assertSourceSwitchLayout();
+ assert.equal(await pdfSource.getAttribute('aria-pressed'),'true');
+ await imageSource.click();
+ await page.locator('.image-viewer-main').waitFor();
+ assert.equal(await imageSource.getAttribute('aria-pressed'),'true');
+ await page.locator('.viewer-mode-tab').last().click();
+ await page.locator('.recipe-markdown h1').first().waitFor();
+ assert.equal(await sourceSwitch.count(),0,'Source control belongs to the Original view');
+ await page.locator('.viewer-mode-tab').first().click();
+ await page.locator('.image-viewer-main').waitFor();
+ assert.equal(await imageSource.getAttribute('aria-pressed'),'true','Original keeps the selected format');
+ await pdfSource.click();
+ await page.locator('.pdf-page-block canvas').first().waitFor();
+ await page.getByRole('tab',{name:'Veiledning',exact:true}).click();
+ await page.locator('.gp-panel').waitFor();
+ assert.equal(await sourceSwitch.count(),0);
+ await page.locator('.viewer-mode-tab').first().click();
+ await page.locator('.pdf-page-block canvas').first().waitFor();
+ await page.setViewportSize({width:390,height:844});
  console.log('errors',errors);
  await page.evaluate(()=>{document.documentElement.style.setProperty('--safe-top','59px');document.documentElement.style.setProperty('--safe-bottom','34px');});
  for (const width of [320,375,390,430,768,844,899,900]) {
@@ -73,6 +112,14 @@ const assert = require('node:assert/strict');
   assert(geometry.reader.y>=59,'top safe area '+width);
   assert(geometry.reader.bottom<= (width>768?430:844),'bottom clipping '+width);
   if(width<900) await assertRecipeNav();
+  else {
+   await assertSourceSwitchLayout();
+   const tabs=await page.locator('.viewer-mode-tabs').boundingBox();
+   const actions=await page.locator('.viewer-actions').boundingBox();
+   assert(tabs.x+tabs.width<=actions.x,'recipe actions sit to the right of the view tabs');
+   assert(Math.abs(tabs.y+tabs.height/2-actions.y-actions.height/2)<1,'recipe actions share the view tab row');
+   assert.equal(await page.locator('.viewer-actions .viewer-action-btn:visible').count(),5);
+  }
   console.log('geometry',JSON.stringify(geometry));
  }
  await page.setViewportSize({width:390,height:844});
@@ -87,7 +134,7 @@ const assert = require('node:assert/strict');
  await page.locator('.mobile-panel--actions.mobile-panel--open').waitFor({state:'detached'});
  await page.locator('.pdf-pages-wrap').evaluate(el=>{el.dispatchEvent(new WheelEvent('wheel'));el.scrollTop=400;});
  await page.locator('.recipe-reading-compact').waitFor({state:'visible'});
- assert.equal(await page.locator('.recipe-reading-compact button[aria-pressed]').count(),3);
+ assert.equal(await page.locator('.recipe-reading-compact button[aria-pressed]').count(),4);
  const before=await page.locator('.pdf-pages-wrap').evaluate(el=>el.scrollTop);
  await page.waitForTimeout(150);
  assert.equal(await page.locator('.pdf-pages-wrap').evaluate(el=>el.scrollTop),before);
@@ -117,7 +164,7 @@ const assert = require('node:assert/strict');
  await page.locator('.recipe-reader-document .text-version-warning').waitFor();
  await page.locator('.recipe-reader-document-actions button').first().click();
  await page.locator('.text-version-editor').waitFor();
- await page.locator('.text-version-actions button').filter({hasText:'Avbryt'}).click();
+ await page.locator('.ocr-actions button').filter({hasText:'Avbryt'}).click();
  await page.locator('.recipe-reader-bar').waitFor();
  await page.locator('.recipe-reader-tools button[aria-pressed]').click();
  await page.locator('.recipe-reader--focus').waitFor();
@@ -144,6 +191,11 @@ const assert = require('node:assert/strict');
   for (const theme of ['light','dark']) {
    fixtureLanguage=language; fixtureTheme=theme;
    await page.reload(); await page.locator('.pdf-page-block canvas').first().waitFor();
+   for (const width of [900,1120,1260]) {
+    await page.setViewportSize({width,height:844});
+    await assertSourceSwitchLayout();
+   }
+   await page.setViewportSize({width:320,height:844});
    await page.waitForTimeout(800);
    await assertSurface('document','.pdf-pages-wrap');
    console.log('checking', language, theme);
@@ -176,11 +228,12 @@ const assert = require('node:assert/strict');
  }
  await page.locator('.viewer-mode-tab').first().click();
  await page.setViewportSize({width:390,height:844});
- for (const [source,saved,ai,count] of [['pdf',false,false,0],['images',false,false,0],['both',false,false,2],['pdf',true,false,2],['pdf',false,true,2]]) {
+ for (const [source,saved,ai,count] of [['pdf',false,false,3],['images',false,false,3],['both',false,false,4],['pdf',true,false,3],['pdf',false,true,3]]) {
   fixtureSource=source; fixtureText=saved; fixtureAI=ai;
   await page.reload(); await page.locator('.recipe-reading-expanded').waitFor({state:'visible'});
   await page.waitForFunction(expected=>document.querySelectorAll('.recipe-reading-expanded button[aria-pressed]').length===expected,count);
   assert.equal(await page.locator('.recipe-reading-expanded button[aria-pressed]').count(),count,'availability '+[source,saved,ai]);
+  assert.equal(await sourceSwitch.count(),source==='both'?1:0,'desktop switch availability '+source);
  }
  assert.deepEqual(errors,[]);
  await page.locator('.mobile-nav-back').click();

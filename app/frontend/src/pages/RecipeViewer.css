@@ -20,21 +20,24 @@
 }
 
 /* ── Top Bar ────────────────────────────────────────────────────────────────── */
-.viewer-topbar {
-  display: flex;
+.viewer-header {
+  display: grid;
+  grid-template-columns: minmax(max-content, 1fr) minmax(0, max-content) minmax(max-content, 1fr);
   align-items: center;
-  justify-content: space-between;
-  padding: 8px 12px;
+  gap: 12px;
+  padding: 8px 24px;
   border-bottom: 1px solid var(--border);
   background: var(--card-bg);
   flex-shrink: 0;
-  /* Prevent anything in the topbar from causing overflow */
-  overflow: hidden;
-  gap: 8px;
+  container-type: inline-size;
 }
 
-@media (min-width: 641px) {
-  .viewer-topbar { padding: 12px 24px; }
+.viewer-header > .viewer-back {
+  justify-self: start;
+}
+
+.viewer-header--with-sources {
+  grid-template-columns: max-content minmax(0, 1fr) max-content;
 }
 
 .viewer-back {
@@ -59,49 +62,10 @@
 .viewer-back:hover { color: var(--terracotta); background: rgba(196,113,74,0.06); }
 
 .viewer-actions {
+  grid-column: 3;
+  justify-self: end;
   display: flex;
   gap: 6px;
-  flex-shrink: 0;
-}
-
-.viewer-topbar-right {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-width: 0;
-  flex-shrink: 0;
-}
-
-.recipe-started-badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  max-width: min(36vw, 260px);
-  padding: 7px 10px;
-  border: 1px solid rgba(82, 143, 92, 0.26);
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--card-bg) 78%, #dff1df 22%);
-  color: #2f6d3c;
-  font-size: 12px;
-  font-weight: 700;
-  line-height: 1;
-  white-space: nowrap;
-  box-shadow: 0 6px 18px rgba(47, 109, 60, 0.08);
-}
-
-.recipe-started-badge svg {
-  flex: 0 0 auto;
-}
-
-.recipe-started-badge-main,
-.recipe-started-badge-date {
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.recipe-started-badge-date {
-  color: color-mix(in srgb, #2f6d3c 76%, var(--text-secondary));
-  font-weight: 600;
 }
 
 .viewer-action-btn {
@@ -124,13 +88,18 @@
 a.viewer-action-btn { text-decoration: none; }
 
 /* ── View mode tabs ─────────────────────────────────────────────────────────── */
+.viewer-reading-switches {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+}
+
 .viewer-mode-tabs {
   display: flex;
+  flex-wrap: wrap;
   justify-content: center;
   gap: 8px;
-  padding: 8px 12px;
-  background: var(--card-bg);
-  border-bottom: 1px solid var(--border);
 }
 
 .viewer-mode-tab {
@@ -155,42 +124,55 @@ a.viewer-action-btn { text-decoration: none; }
   background: rgba(196,113,74,0.1);
 }
 
-.viewer-source-tabs {
-  display: flex;
-  justify-content: center;
-  gap: 4px;
-  padding: 7px 12px;
-  background: var(--card-bg);
-  border-bottom: 1px solid var(--border);
+@media (min-width: 900px) and (max-width: 1100px) {
+  .viewer-header { gap: 8px; padding-inline: 12px; }
+  .viewer-mode-tabs { gap: 4px; }
+  .viewer-mode-tab { padding-inline: 6px; }
 }
 
-.viewer-source-tabs button {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  min-height: 32px;
-  padding: 0 13px;
+.viewer-source-switch {
+  display: flex;
+  flex: 0 0 auto;
+  gap: 2px;
+  padding: 3px;
   border: 1px solid var(--border);
   border-radius: 999px;
-  background: var(--input-bg);
+  background: var(--bg-secondary);
+}
+
+.viewer-source-switch button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 28px;
+  padding: 0 9px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background: transparent;
   color: var(--text-secondary);
   font: 700 12px 'DM Sans', sans-serif;
+  white-space: nowrap;
   cursor: pointer;
 }
 
-.viewer-source-tabs button.active {
-  border-color: var(--terracotta);
-  background: rgba(196,113,74,0.12);
-  color: var(--terracotta);
+.viewer-source-switch button:hover { color: var(--text-primary); }
+.viewer-source-switch button[aria-pressed="true"] {
+  border-color: var(--border);
+  background: var(--card-bg);
+  box-shadow: var(--shadow-sm);
+  color: var(--text-primary);
 }
+.viewer-source-switch button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 
-@media (max-width: 480px) {
-  .viewer-mode-tabs { padding: 7px 10px; }
-  .viewer-mode-tab {
-    flex: 1;
-    padding: 0 8px;
-  }
-  .viewer-source-tabs button { flex: 1; justify-content: center; }
+@container (max-width: 960px) {
+  .viewer-header--with-sources .viewer-back span,
+  .viewer-header--with-sources .viewer-mode-tab svg,
+  .viewer-source-switch svg { display: none; }
+  .viewer-header--with-sources .viewer-reading-switches { gap: 8px; }
+  .viewer-header--with-sources .viewer-mode-tabs { gap: 4px; }
+  .viewer-header--with-sources .viewer-mode-tab { padding-inline: 6px; font-size: 12px; }
+  .viewer-header--with-sources .viewer-actions { gap: 4px; }
+  .viewer-header--with-sources .viewer-action-btn { width: 36px; }
 }
 
 .markdown-image {
@@ -2481,29 +2463,7 @@ a.viewer-action-btn { text-decoration: none; }
     --mobile-recipe-viewer-height: calc(100dvh - var(--app-mobile-nav-space, 0px) - 88px);
   }
 
-  .viewer-topbar { display: none; }
-
-  .viewer--review-active .viewer-mode-tabs {
-    display: none;
-  }
-
-  .viewer-mode-tabs {
-    justify-content: stretch;
-    gap: 8px;
-    padding: calc(8px + env(safe-area-inset-top, 0px)) 12px 8px;
-    position: relative;
-    z-index: 126;
-  }
-
-  .viewer-mode-tab {
-    min-width: 0;
-    min-height: 42px;
-    border-radius: 14px;
-  }
-
-  .viewer-mode-tab--review {
-    display: none;
-  }
+  .viewer-header { display: none; }
 
 .viewer-body {
     height: var(--mobile-recipe-viewer-height);
@@ -3270,7 +3230,6 @@ a.viewer-action-btn { text-decoration: none; }
 /* Mobile reading chrome has one viewport budget; nested readers fill it. */
 @media (max-width: 899px) {
   .viewer { padding: var(--safe-top) var(--safe-right) 0 var(--safe-left); }
-  .viewer .viewer-mode-tabs, .viewer .viewer-source-tabs,
   .viewer .pdf-container:not(.pdf-fullscreen) > .pdf-controls { display: none; }
   .viewer-body { height: auto; flex: 1; padding-bottom: var(--app-mobile-nav-space, 0px); }
   .viewer-content, .image-viewer, .image-viewer-main { height: 100%; flex: 1 1 auto; min-height: 0; }

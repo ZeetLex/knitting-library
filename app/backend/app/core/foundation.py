@@ -57,7 +57,7 @@ _CSP_API = "default-src 'none'; frame-ancestors 'none'"
 def _apply_security_headers(response, is_html=False):
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["X-Frame-Options"] = "SAMEORIGIN"
-    response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+    response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
     response.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
     response.headers["Content-Security-Policy"] = _CSP_HTML if is_html else _CSP_API
     response.headers["Server"] = "webserver"
@@ -282,6 +282,8 @@ def _hash_password(password: str) -> str:
 
 def _verify_password(password: str, stored_hash: str) -> bool:
     """Constant-time bcrypt comparison."""
+    if not stored_hash:
+        return False
     try:
         return bcrypt.checkpw(password.encode(), stored_hash.encode())
     except Exception:
@@ -344,7 +346,9 @@ def _user_dict(u: dict) -> dict:
         "id":           u["id"],
         "username":     u["username"],
         "is_admin":     bool(u["is_admin"]),
-        "theme":        u["theme"]        or "light",
+        "has_local_password": bool(u["password_hash"]),
+        "totp_enabled": "totp_enabled" in u.keys() and bool(u["totp_enabled"]),
+        "theme":       u["theme"]        or "light",
         "language":     u["language"]     or "en",
         "currency":     u["currency"]     or "NOK",
         "colour_theme": u["colour_theme"] or "terracotta",
@@ -772,6 +776,10 @@ def get_db() -> sqlite3.Connection:
         created_at TEXT NOT NULL)""")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_ai_requests_job ON ai_request_metrics(job_id, page_order)")
     conn.commit()
+    from app.guided.schema import ensure as ensure_guided_schema
+    ensure_guided_schema(conn)
+    from app.drops_import.schema import ensure as ensure_drops_schema
+    ensure_drops_schema(conn)
     return conn
 
 
@@ -840,6 +848,25 @@ def init_db():
             expires_at   TEXT NOT NULL DEFAULT '',
             FOREIGN KEY (user_id) REFERENCES users(id)
         );
+        CREATE TABLE IF NOT EXISTS oidc_identities (
+            user_id   TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+            issuer    TEXT NOT NULL,
+            client_id TEXT NOT NULL,
+            subject   TEXT NOT NULL,
+            UNIQUE (issuer, client_id, subject)
+        );
+        CREATE TABLE IF NOT EXISTS oidc_flows (
+            state       TEXT PRIMARY KEY,
+            browser_key TEXT NOT NULL,
+            nonce       TEXT NOT NULL,
+            verifier    TEXT NOT NULL,
+            issuer      TEXT NOT NULL,
+            client_id   TEXT NOT NULL,
+            redirect_uri TEXT NOT NULL,
+            expires_at  INTEGER NOT NULL,
+            session     TEXT REFERENCES sessions(token) ON DELETE CASCADE
+        );
+        CREATE INDEX IF NOT EXISTS idx_oidc_flows_session ON oidc_flows(session);
         CREATE TABLE IF NOT EXISTS annotations (
             recipe_id TEXT NOT NULL,
             page_key  TEXT NOT NULL,
@@ -1237,6 +1264,9 @@ def init_db():
         # Give all existing sessions a 30-day expiry from now
         exp = (datetime.utcnow() + timedelta(days=SESSION_LIFETIME_DAYS)).isoformat()
         conn.execute("ALTER TABLE sessions ADD COLUMN expires_at TEXT NOT NULL DEFAULT ?", (exp,))
+    from app.db.projects import migrate_projects
+    migrate_projects(conn)
+
     # Purge already-expired sessions on startup
     conn.execute("DELETE FROM sessions WHERE expires_at != '' AND expires_at < ?",
                  (datetime.utcnow().isoformat(),))

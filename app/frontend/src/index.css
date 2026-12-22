@@ -625,3 +625,51 @@ h1, h2, h3, h4 {
     padding: 16px;
   }
 }
+
+/* ── Readable text over background images ────────────────────────────────────
+   Counts, page headings and empty states that would otherwise sit directly on
+   the app background get the same frosted card surface as Settings and Help. */
+:root { --readable-surface: color-mix(in srgb, var(--card-bg) 93%, transparent); }
+
+.projects-counts,
+.recipe-count,
+.inv-section-title,
+.library-empty,
+.inv-empty,
+.stats-hero,
+.stats-empty {
+  border: 1px solid var(--border);
+  background: var(--readable-surface);
+  box-shadow: var(--shadow-sm);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+}
+
+.projects-counts,
+.recipe-count,
+.inv-section-title {
+  width: fit-content;
+  max-width: 100%;
+  padding: 6px 14px;
+  border-radius: 999px;
+  color: var(--text-secondary);
+}
+
+.recipe-count { margin: 0; padding-top: 6px; }
+.inv-section-title { color: var(--text-secondary); }
+
+.library-empty,
+.inv-empty,
+.stats-empty { border-radius: 20px; }
+
+.library-empty { margin-top: 8px; }
+.inv-empty { margin-inline: auto; max-width: 560px; color: var(--text-secondary); }
+
+.stats-hero {
+  padding: 18px 22px;
+  border-radius: 20px;
+}
+
+@media (max-width: 640px) {
+  .stats-hero { padding: 14px 16px; border-radius: 18px; }
+}

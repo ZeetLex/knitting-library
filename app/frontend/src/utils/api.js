@@ -466,11 +466,11 @@ export async function fetchReviewSession(recipeId) {
   return res.json();
 }
 
-export async function saveReviewPage(sessionId, pageId, reviewedText, status = 'draft') {
+export async function saveReviewPage(sessionId, pageId, reviewedText, status = 'draft', currentPageOrder) {
   const res = await fetch(`${API_BASE}/review-sessions/${sessionId}/pages/${pageId}`, {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json', ...authHeaders() },
-    body: JSON.stringify({ reviewed_text: reviewedText, status }),
+    body: JSON.stringify({ reviewed_text: reviewedText, status, current_page_order: currentPageOrder }),
   });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data.detail || 'Failed to save review page');
@@ -658,19 +658,15 @@ export async function finalizeRecipeUpload(recipeId) {
 }
 
 // Project sessions
-export async function startProject(recipeId, yarnId = null, yarnColourId = null, inventoryItemId = null, skeinsUsed = 0) {
+export async function startProject(recipeId, project, inventoryUses = []) {
   const res = await fetch(`${API_BASE}/recipes/${recipeId}/start`, {
     method: 'POST',
     headers: { ...authHeaders(), 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      yarn_id: yarnId,
-      yarn_colour_id: yarnColourId,
-      inventory_item_id: inventoryItemId,
-      skeins_used: skeinsUsed,
-    }),
+    body: JSON.stringify({ project, inventory_uses: inventoryUses }),
   });
-  if (!res.ok) throw new Error('Failed to start project');
-  return res.json();
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.detail || 'Failed to start project');
+  return data;
 }
 export async function finishProject(recipeId, sessionId = null) {
   const res = await fetch(`${API_BASE}/recipes/${recipeId}/finish`, {
@@ -920,7 +916,10 @@ export async function confirmImportItem(recipeId, { title, categories, tags, des
     headers: { ...authHeaders(), 'Content-Type': 'application/json' },
     body: JSON.stringify({ title, categories, tags, description }),
   });
-  if (!res.ok) throw new Error('Failed to confirm import item');
+  if (!res.ok) {
+    const data = await res.json().catch(() => ({}));
+    throw new Error(typeof data.detail === 'string' ? data.detail : 'Failed to confirm import item');
+  }
   return res.json();
 }
 
@@ -1163,6 +1162,28 @@ export async function verify2FAChallenge(challengeToken, code) {
   return data;
 }
 
+async function oidcRequest(path, method = 'GET', body) {
+  const res = await fetch(`${API_BASE}/${path}`, {
+    method,
+    ...(body === undefined ? {} : {
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    }),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(typeof data.detail === 'string' ? data.detail : 'Single sign-on request failed');
+  return data;
+}
+
+export const fetchOidcStatus = () => oidcRequest('auth/oidc/status');
+export const fetchOidcAdmin = () => oidcRequest('admin/oidc');
+export const setOidcEnabled = enabled => oidcRequest('admin/oidc', 'PUT', { enabled });
+export const saveOidcSettings = settings => oidcRequest('admin/oidc/config', 'PUT', settings);
+export const fetchOidcAccount = () => oidcRequest('auth/oidc/account');
+export const linkOidcAccount = password => oidcRequest('auth/oidc/account', 'POST', { password });
+export const unlinkOidcAccount = () => oidcRequest('auth/oidc/account', 'DELETE');
+export const verifyOidcTotp = code => oidcRequest('auth/oidc/totp', 'POST', { code });
+
 // ── Statistics ───────────────────────────────────────────────────────
 export async function fetchStats(aiRange = 'all') {
   const params = new URLSearchParams();
@@ -1209,3 +1230,49 @@ export async function addImagesToRecipe(recipeId, files) {
   if (!res.ok) throw new Error(data.detail || 'Failed to add images');
   return data;
 }
+
+// Household projects; errors remain visible to the caller.
+export async function projectRequest(path = '', method = 'GET', body) {
+  const response = await fetch(`${API_BASE}/projects${path}`, {
+    method, headers: { 'Content-Type': 'application/json' },
+    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(data.detail || 'Project request failed');
+  return data;
+}
+export const fetchProjects = () => projectRequest();
+
+export async function fetchProjectKnittingTools(projectId) {
+  return projectRequest(`/${projectId}/knitting-tools`);
+}
+export async function saveProjectKnittingTools(projectId, data, { keepalive = false } = {}) {
+  const response = await fetch(`${API_BASE}/projects/${projectId}/knitting-tools`, {
+    method: 'PUT', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ data, recipe_id: null }), keepalive,
+  });
+  const result = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(result.detail || 'Failed to save project tools');
+  return result;
+}
+
+export async function deleteTextVersion(recipeId) {
+  const res = await fetch(`${API_BASE}/recipes/${recipeId}/text-version`, { method: 'DELETE', headers: authHeaders() });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.detail || 'Could not delete text version');
+  return data;
+}
+
+async function dropsImportRequest(path, method = 'GET', body) {
+  const res = await fetch(`${API_BASE}/import/drops${path}`, { method,
+    headers: { ...authHeaders(), ...(body ? { 'Content-Type': 'application/json' } : {}) },
+    ...(body ? { body: JSON.stringify(body) } : {}),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) { const error = new Error(data.detail?.code || 'request_failed'); error.code = data.detail?.code || 'request_failed'; error.existingTitle = data.detail?.title; throw error; }
+  return data;
+}
+export const createDropsImport = url => dropsImportRequest('', 'POST', { url });
+export const latestDropsImport = () => dropsImportRequest('/latest');
+export const fetchDropsImport = id => dropsImportRequest(`/${id}`);
+export const cancelDropsImport = id => dropsImportRequest(`/${id}/cancel`, 'POST');

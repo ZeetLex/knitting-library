@@ -238,6 +238,11 @@ class DeploymentPathTests(unittest.TestCase):
                 review_url = f'/api/recipes/{recipe_id}/review-assets/review_assets/session-1/chart.jpg'
                 assert client.get(review_url).content == jpeg_bytes
 
+                drops_dir = recipe_dir / 'drops_assets'
+                drops_dir.mkdir()
+                (drops_dir / 'image-001.png').write_bytes(image_bytes)
+                assert client.get(f'/api/recipes/{recipe_id}/drops-assets/image-001.png').content == image_bytes
+
                 response = client.post('/api/yarns', data={'name': 'Test wool'},
                     files={'image': ('wool.png', image_bytes, 'image/png')})
                 assert response.status_code == 200, response.text

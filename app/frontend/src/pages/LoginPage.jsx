@@ -8,19 +8,26 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { useApp } from '../utils/AppContext';
 import { API_BASE } from '../utils/basePath.mjs';
-import { verify2FAChallenge, forgotPassword } from '../utils/api';
+import { verify2FAChallenge, forgotPassword, fetchOidcStatus, verifyOidcTotp } from '../utils/api';
 import AppBrand from '../components/AppBrand';
 import './LoginPage.css';
 
-export default function LoginPage() {
+const OIDC_MESSAGES = new Map([
+  ['unlinked', 'oidcUnlinked'],
+  ['username_invalid', 'oidcUsernameInvalid'],
+  ['username_taken', 'oidcUsernameTaken'],
+]);
+
+export default function LoginPage({ oidcResult, clearOidcResult }) {
   const { login, t } = useApp();
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError]       = useState('');
   const [loading, setLoading]   = useState(false);
+  const [sso, setSSO] = useState(null);
 
   // 2FA challenge state
-  const [challenge, setChallenge] = useState(null);
+  const [challenge, setChallenge] = useState(oidcResult === 'totp' ? 'oidc' : null);
   const [totpCode, setTotpCode]   = useState('');
   const totpRef = useRef(null);
 
@@ -34,6 +41,10 @@ export default function LoginPage() {
   useEffect(() => {
     if (challenge && totpRef.current) totpRef.current.focus();
   }, [challenge]);
+
+  useEffect(() => {
+    fetchOidcStatus().then(setSSO).catch(() => {});
+  }, []);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -53,6 +64,7 @@ export default function LoginPage() {
         return;
       }
       const data = await res.json();
+      if (oidcResult) clearOidcResult();
       if (data.needs_2fa) {
         setChallenge(data.challenge_token);
         setLoading(false);
@@ -71,7 +83,10 @@ export default function LoginPage() {
     setError('');
     setLoading(true);
     try {
-      const data = await verify2FAChallenge(challenge, totpCode);
+      const data = challenge === 'oidc'
+        ? await verifyOidcTotp(totpCode)
+        : await verify2FAChallenge(challenge, totpCode);
+      if (oidcResult) clearOidcResult();
       login(data.user, data.token);
     } catch (err) {
       setError(err.message || 'Invalid code');
@@ -180,7 +195,12 @@ export default function LoginPage() {
             <button
               type="button"
               className="login-back-link"
-              onClick={() => { setChallenge(null); setTotpCode(''); setError(''); }}
+              onClick={() => {
+                if (oidcResult) clearOidcResult();
+                setChallenge(null);
+                setTotpCode('');
+                setError('');
+              }}
             >
               ← Back to login
             </button>
@@ -224,7 +244,11 @@ export default function LoginPage() {
               disabled={loading}
             />
           </div>
-          {error && <p className="login-error">{error}</p>}
+          {(error || oidcResult) && (
+            <p className="login-error" role="alert">
+              {error || t(OIDC_MESSAGES.get(oidcResult) || 'oidcSignInFailed')}
+            </p>
+          )}
           <button
             type="submit"
             className="login-btn"
@@ -232,6 +256,12 @@ export default function LoginPage() {
           >
             {loading ? 'Signing in…' : 'Sign In'}
           </button>
+          {sso?.enabled && (
+            <button type="button" className="btn-secondary login-sso"
+              onClick={() => window.location.assign(`${API_BASE}/auth/oidc/start`)}>
+              {sso.label ? t('oidcSignInWith').replace('{PROVIDER}', sso.label) : t('oidcSignIn')}
+            </button>
+          )}
           <button type="button" className="login-back-link" onClick={() => { setShowForgot(true); setError(''); }}>
             {t('forgotPassword')}
           </button>

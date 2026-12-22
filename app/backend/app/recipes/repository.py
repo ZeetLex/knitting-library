@@ -3,6 +3,8 @@ from app.core.foundation import *
 from app.auth.service import get_current_user, require_admin, _verify_token_param
 from app.core.paths import resolve_direct_child
 from app.recipes.files import IMAGE_PDF_CONVERSION_LOCK, _discover_pdf_pages, _pdf_is_app_generated, _source_image_names
+from app.projects import create_project_record
+from contextlib import closing
 import math
 
 MAX_VIEWER_PROGRESS_INTEGER = 9_007_199_254_740_991
@@ -117,7 +119,7 @@ def _project_owner_filter(current_user: Optional[dict], alias: str = "ps", proje
 
 
 def _apply_project_status(recipe: dict, sessions: list[dict]) -> None:
-    active = next((s for s in reversed(sessions) if not s["finished_at"]), None)
+    active = next((s for s in reversed(sessions) if not s["finished_at"] and not s.get("archived_at")), None)
     latest_finished = next((s for s in reversed(sessions) if s["finished_at"]), None)
     recipe["active_session_id"] = None
     recipe["active_started_at"] = None
@@ -167,7 +169,7 @@ def _get_recipe_full(recipe_id: str, conn, current_user: Optional[dict] = None, 
     recipe["preferred_source"] = "pdf" if recipe["has_pdf"] else ("images" if recipe["has_images"] else recipe["file_type"])
     owner_sql, owner_params = _project_owner_filter(current_user, "ps", project_scope)
     sessions = conn.execute(
-        """SELECT ps.id, ps.user_id, ps.username, ps.started_at, ps.finished_at, ps.yarn_id, ps.yarn_colour_id,
+        """SELECT ps.id, ps.name, ps.user_id, ps.username, ps.started_at, ps.finished_at, ps.archived_at, ps.yarn_id, ps.yarn_colour_id,
                   y.name as yarn_name, yc.name as yarn_colour
            FROM project_sessions ps
            LEFT JOIN yarns y        ON ps.yarn_id=y.id
@@ -346,7 +348,7 @@ def _get_recipes_summary(
     # 4. Project status — scoped for library views, global for Home/admin.
     owner_sql, owner_params = _project_owner_filter(current_user, "ps", project_scope)
     session_rows = conn.execute(
-        f"""SELECT ps.recipe_id, ps.id, ps.user_id, ps.username, ps.started_at, ps.finished_at
+        f"""SELECT ps.recipe_id, ps.id, ps.user_id, ps.username, ps.started_at, ps.finished_at, ps.archived_at
             FROM project_sessions ps
             WHERE ps.recipe_id IN ({placeholders}){owner_sql}
             ORDER BY ps.started_at ASC""",
@@ -435,7 +437,7 @@ def list_recipes(
         LEFT JOIN recipe_tags rt       ON r.id=rt.recipe_id
         LEFT JOIN tags t               ON rt.tag_id=t.id
         LEFT JOIN (
-            SELECT DISTINCT recipe_id FROM project_sessions WHERE finished_at IS NULL{session_scope_sql}
+            SELECT DISTINCT recipe_id FROM project_sessions WHERE archived_at IS NULL AND finished_at IS NULL{session_scope_sql}
         ) active_ps ON active_ps.recipe_id = r.id
         LEFT JOIN (
             SELECT DISTINCT recipe_id FROM project_sessions WHERE 1=1{session_scope_sql}
@@ -472,7 +474,7 @@ def list_recipes(
     # because project_status is derived, not stored.
     if status in ("active", "started"):
         id_query += """ AND r.id IN (
-            SELECT recipe_id FROM project_sessions WHERE finished_at IS NULL""" + session_scope_sql + """
+            SELECT recipe_id FROM project_sessions WHERE recipe_id IS NOT NULL AND archived_at IS NULL AND finished_at IS NULL""" + session_scope_sql + """
         )"""
         params.extend(session_scope_params)
     elif status == "finished":
@@ -483,9 +485,9 @@ def list_recipes(
             params.extend(session_scope_params)
         else:
             id_query += """ AND r.id NOT IN (
-                SELECT recipe_id FROM project_sessions WHERE finished_at IS NULL""" + session_scope_sql + """
+                SELECT recipe_id FROM project_sessions WHERE recipe_id IS NOT NULL AND archived_at IS NULL AND finished_at IS NULL""" + session_scope_sql + """
             ) AND r.id IN (
-                SELECT recipe_id FROM project_sessions WHERE 1=1""" + session_scope_sql + """
+                SELECT recipe_id FROM project_sessions WHERE finished_at IS NOT NULL""" + session_scope_sql + """
             )"""
             params.extend([*session_scope_params, *session_scope_params])
 
@@ -538,7 +540,7 @@ def list_recipes(
 
 def get_recipe(recipe_id: str, current_user: dict = Depends(get_current_user)):
     conn   = get_db()
-    recipe = _get_recipe_full(recipe_id, conn, current_user)
+    recipe = _get_recipe_full(recipe_id, conn, current_user, "global")
     conn.close()
     if not recipe:
         raise HTTPException(status_code=404, detail="Recipe not found")
@@ -603,7 +605,7 @@ def _bounded_viewer_zoom(value) -> float:
 
 def save_recipe_viewer_progress(recipe_id: str, data: dict = Body(default={}), current_user: dict = Depends(get_current_user)):
     view_mode = str(data.get("viewMode") or data.get("view_mode") or "original")
-    if view_mode not in {"original", "text", "review", "charts"}:
+    if view_mode not in {"original", "text", "review", "charts", "guided"}:
         view_mode = "original"
     source_mode = str(data.get("sourceMode") or data.get("source_mode") or "")
     if source_mode not in {"", "pdf", "images"}:
@@ -879,10 +881,18 @@ def delete_recipe(recipe_id: str, current_user: dict = Depends(get_current_user)
     if not conn.execute("SELECT id FROM recipes WHERE id=?", (recipe_id,)).fetchone():
         conn.close()
         raise HTTPException(status_code=404, detail="Recipe not found")
+    from app.guided.jobs import forget as forget_guides
+    forget_guides(conn, recipe_id)
+    conn.execute("DELETE FROM recipe_sources WHERE recipe_id=?", (recipe_id,))
+    conn.execute("DELETE FROM drops_import_jobs WHERE recipe_id=?", (recipe_id,))
     conn.execute("DELETE FROM recipe_categories WHERE recipe_id=?", (recipe_id,))
     conn.execute("DELETE FROM recipe_tags       WHERE recipe_id=?", (recipe_id,))
-    conn.execute("DELETE FROM project_feedback  WHERE recipe_id=?", (recipe_id,))
-    conn.execute("DELETE FROM project_sessions  WHERE recipe_id=?", (recipe_id,))
+    from app.projects import project_tools_relink
+    for project in conn.execute("SELECT id FROM project_sessions WHERE recipe_id=?", (recipe_id,)).fetchall():
+        project_tools_relink(conn, project["id"], recipe_id, None)
+    conn.execute("UPDATE project_feedback SET recipe_id=NULL WHERE recipe_id=?", (recipe_id,))
+    conn.execute("UPDATE project_sessions SET recipe_id=NULL WHERE recipe_id=?", (recipe_id,))
+    conn.execute("UPDATE inventory_log SET recipe_id=NULL WHERE recipe_id=?", (recipe_id,))
     conn.execute("DELETE FROM annotations       WHERE recipe_id=?", (recipe_id,))
     conn.execute("DELETE FROM recipe_viewer_progress WHERE recipe_id=?", (recipe_id,))
     conn.execute("DELETE FROM recipe_knitting_tools WHERE recipe_id=?", (recipe_id,))
@@ -977,7 +987,7 @@ def delete_tag(name: str, current_user: dict = Depends(get_current_user)):
 
 def _get_editable_project_session(conn, recipe_id: str, session_id: str, current_user: dict):
     query = """
-        SELECT ps.id, ps.recipe_id, ps.user_id, ps.username, ps.started_at, ps.finished_at,
+        SELECT ps.id, ps.recipe_id, ps.user_id, ps.username, ps.started_at, ps.finished_at, ps.archived_at,
                ps.yarn_id, ps.yarn_colour_id, r.title
         FROM project_sessions ps
         JOIN recipes r ON r.id=ps.recipe_id
@@ -1004,17 +1014,49 @@ def _clean_project_time(value, field_name: str) -> str:
     return value
 
 
+def start_project_from_details(recipe_id, body, user):
+    details = body["project"]
+    inventory_uses = body.get("inventory_uses", [])
+    if not isinstance(details, dict) or not isinstance(inventory_uses, list) or len(inventory_uses) > 50:
+        raise HTTPException(400, "Invalid project details or inventory selection")
+    with closing(get_db()) as conn, conn:
+        recipe = conn.execute("SELECT title FROM recipes WHERE id=?", (recipe_id,)).fetchone()
+        if not recipe:
+            raise HTTPException(404, "Recipe not found")
+        fields = ("name", "started_at", "size", "designer", "needle_sizes", "tags", "short_note", "yarns")
+        project = create_project_record(conn, {
+            "name": recipe["title"], **{key: details[key] for key in fields if key in details}, "recipe_id": recipe_id,
+        }, user)
+        now = datetime.utcnow().isoformat()
+        for use in inventory_uses:
+            if not isinstance(use, dict):
+                raise HTTPException(400, "Invalid inventory selection")
+            item_id, quantity, index = use.get("item_id"), use.get("quantity"), use.get("yarn_index")
+            if not isinstance(item_id, str) or type(quantity) is not int or not 1 <= quantity <= 2_147_483_647 \
+                    or type(index) is not int or not 0 <= index < len(project["yarns"]):
+                raise HTTPException(400, "Invalid inventory selection")
+            yarn = project["yarns"][index]
+            if not yarn["yarn_id"]:
+                raise HTTPException(400, "Inventory must match a catalogue yarn")
+            updated = conn.execute("""UPDATE inventory_items SET quantity=quantity-?
+                WHERE id=? AND type='yarn' AND yarn_id=? AND (? IS NULL OR yarn_colour_id=?) AND quantity>=?""",
+                (quantity, item_id, yarn["yarn_id"], yarn["yarn_colour_id"], yarn["yarn_colour_id"], quantity))
+            if updated.rowcount != 1:
+                raise HTTPException(409, "Selected yarn stock is unavailable or no longer sufficient")
+            conn.execute("""INSERT INTO inventory_log
+                (id,item_id,change,reason,recipe_id,session_id,note,created_at) VALUES (?,?,?,?,?,?,?,?)""",
+                (str(uuid.uuid4()), item_id, -quantity, "project_start", recipe_id, project["id"], f"Used for: {project['name']}", now))
+        return {**_get_recipe_full(recipe_id, conn, user), "started_project_id": project["id"]}
+
+
 def start_project(recipe_id: str, body: dict = Body(default={}), current_user: dict = Depends(get_current_user)):
+    if "project" in body:
+        return start_project_from_details(recipe_id, body, current_user)
     conn = get_db()
     recipe_row = conn.execute("SELECT id, title FROM recipes WHERE id=?", (recipe_id,)).fetchone()
     if not recipe_row:
         conn.close()
         raise HTTPException(status_code=404, detail="Recipe not found")
-    active_check_sql = "SELECT id FROM project_sessions WHERE recipe_id=? AND finished_at IS NULL AND user_id=?"
-    active_check_params = [recipe_id, current_user["id"]]
-    if conn.execute(active_check_sql, tuple(active_check_params)).fetchone():
-        conn.close()
-        raise HTTPException(status_code=400, detail="Project already active")
     session_id = str(uuid.uuid4())
     now        = datetime.utcnow().isoformat()
     conn.execute(
@@ -1029,6 +1071,11 @@ def start_project(recipe_id: str, body: dict = Body(default={}), current_user: d
             body.get("yarn_colour_id") or None,
         )
     )
+    conn.execute("UPDATE project_sessions SET name=? WHERE id=?", (recipe_row["title"], session_id))
+    if body.get("yarn_id"):
+        conn.execute("""INSERT INTO project_yarns SELECT ?,0,y.id,?,y.name,COALESCE(c.name,'')
+            FROM yarns y LEFT JOIN yarn_colours c ON c.id=? WHERE y.id=?""",
+            (session_id, body.get("yarn_colour_id") or None, body.get("yarn_colour_id"), body["yarn_id"]))
     inv_id      = body.get("inventory_item_id") or None
     skeins_used = int(body.get("skeins_used") or 0)
     if inv_id and skeins_used > 0:
@@ -1061,25 +1108,28 @@ def finish_project(recipe_id: str, data: dict = Body(default={}), current_user: 
         active_sql = (
             "SELECT ps.id, r.title FROM project_sessions ps "
             "JOIN recipes r ON r.id=ps.recipe_id "
-            "WHERE ps.recipe_id=? AND ps.id=? AND ps.finished_at IS NULL"
+            "WHERE ps.recipe_id=? AND ps.id=? AND ps.finished_at IS NULL AND ps.archived_at IS NULL"
         )
         active_params = [recipe_id, session_id]
     else:
         active_sql = (
             "SELECT ps.id, r.title FROM project_sessions ps "
             "JOIN recipes r ON r.id=ps.recipe_id "
-            "WHERE ps.recipe_id=? AND ps.finished_at IS NULL"
+            "WHERE ps.recipe_id=? AND ps.finished_at IS NULL AND ps.archived_at IS NULL"
         )
         active_params = [recipe_id]
     if not current_user.get("is_admin"):
         active_sql += " AND ps.user_id=?"
         active_params.append(current_user["id"])
-    active_sql += " ORDER BY ps.started_at DESC LIMIT 1"
-    active = conn.execute(active_sql, tuple(active_params)).fetchone()
+    matches = conn.execute(active_sql, tuple(active_params)).fetchall()
+    if len(matches) > 1:
+        conn.close()
+        raise HTTPException(status_code=400, detail="Select a project to finish")
+    active = matches[0] if matches else None
     if not active:
         conn.close()
         raise HTTPException(status_code=400, detail="No active session")
-    conn.execute("UPDATE project_sessions SET finished_at=? WHERE id=?", (datetime.utcnow().isoformat(), active["id"]))
+    conn.execute("UPDATE project_sessions SET finished_at=?,progress_percent=100 WHERE id=?", (datetime.utcnow().isoformat(), active["id"]))
     _log_user_action(
         conn,
         current_user,
@@ -1119,7 +1169,7 @@ def save_feedback(recipe_id: str, data: dict, current_user: dict = Depends(get_c
         raise HTTPException(status_code=404, detail="Session not found")
     now = datetime.utcnow().isoformat()
     if data.get("finish_session") and not sess["finished_at"]:
-        conn.execute("UPDATE project_sessions SET finished_at=? WHERE id=?", (now, session_id))
+        conn.execute("UPDATE project_sessions SET finished_at=?,progress_percent=100 WHERE id=?", (now, session_id))
         _log_user_action(
             conn,
             current_user,
@@ -1181,10 +1231,13 @@ def update_project_session(recipe_id: str, session_id: str, data: dict = Body(de
             "SELECT id FROM yarn_colours WHERE id=? AND yarn_id=?", (yarn_colour_id, yarn_id)
         ).fetchone():
             raise HTTPException(status_code=400, detail="Yarn colour not found")
-        conn.execute(
-            "UPDATE project_sessions SET started_at=?, yarn_id=?, yarn_colour_id=? WHERE id=?",
-            (started_at, yarn_id, yarn_colour_id, session_id),
-        )
+        from app.projects import project_write
+        existing_yarns = [dict(r) for r in conn.execute("SELECT yarn_id,yarn_colour_id,name,colour FROM project_yarns WHERE project_id=? ORDER BY position", (session_id,))]
+        first = []
+        if yarn_id:
+            first = [{"yarn_id": yarn_id, "yarn_colour_id": yarn_colour_id}]
+        yarns = existing_yarns if (yarn_id == sess["yarn_id"] and yarn_colour_id == sess["yarn_colour_id"]) else first + existing_yarns[1:]
+        project_write(conn, session_id, {"started_at": started_at, "yarns": yarns}, current_user)
         _log_user_action(
             conn,
             current_user,
@@ -1204,12 +1257,6 @@ def reopen_project_session(recipe_id: str, session_id: str, current_user: dict =
     conn = get_db()
     try:
         sess = _get_editable_project_session(conn, recipe_id, session_id, current_user)
-        active = conn.execute(
-            "SELECT id FROM project_sessions WHERE recipe_id=? AND user_id=? AND finished_at IS NULL AND id!=?",
-            (recipe_id, sess["user_id"], session_id),
-        ).fetchone()
-        if active:
-            raise HTTPException(status_code=400, detail="User already has an active session for this recipe")
         conn.execute("UPDATE project_sessions SET finished_at=NULL WHERE id=?", (session_id,))
         _log_user_action(
             conn,
@@ -1231,6 +1278,7 @@ def delete_project_session(recipe_id: str, session_id: str, current_user: dict =
     try:
         sess = _get_editable_project_session(conn, recipe_id, session_id, current_user)
         conn.execute("DELETE FROM project_feedback WHERE recipe_id=? AND session_id=?", (recipe_id, session_id))
+        conn.execute("UPDATE inventory_log SET session_id=NULL WHERE session_id=?", (session_id,))
         conn.execute("DELETE FROM project_sessions WHERE recipe_id=? AND id=?", (recipe_id, session_id))
         _log_user_action(
             conn,
@@ -1253,6 +1301,7 @@ def clear_sessions(recipe_id: str, current_user: dict = Depends(get_current_user
         conn.close()
         raise HTTPException(status_code=404, detail="Recipe not found")
     if current_user.get("is_admin"):
+        conn.execute("UPDATE inventory_log SET session_id=NULL WHERE session_id IN (SELECT id FROM project_sessions WHERE recipe_id=?)", (recipe_id,))
         conn.execute("DELETE FROM project_feedback WHERE recipe_id=?", (recipe_id,))
         conn.execute("DELETE FROM project_sessions  WHERE recipe_id=?", (recipe_id,))
     else:
@@ -1263,6 +1312,7 @@ def clear_sessions(recipe_id: str, current_user: dict = Depends(get_current_user
             ).fetchall()
         ]
         if session_ids:
+            conn.execute("UPDATE inventory_log SET session_id=NULL WHERE session_id IN (SELECT id FROM project_sessions WHERE recipe_id=? AND user_id=?)", (recipe_id, current_user["id"]))
             placeholders = ",".join("?" * len(session_ids))
             conn.execute(
                 f"DELETE FROM project_feedback WHERE recipe_id=? AND session_id IN ({placeholders})",
@@ -1414,49 +1464,46 @@ def import_confirm(recipe_id: str, data: dict, current_user: dict = Depends(get_
     if not title:
         raise HTTPException(status_code=400, detail="Title is required")
     conn = get_db()
-    if not conn.execute("SELECT recipe_id FROM import_queue WHERE recipe_id=? AND status='staged'", (recipe_id,)).fetchone():
-        conn.close()
-        raise HTTPException(status_code=404, detail="Staged recipe not found")
-
-    # Rename folder from temporary UUID to slug-based name
-    new_id, new_dir = _unique_recipe_dir(title)
     old_dir = DATA_DIR / recipe_id
-    if old_dir.exists() and not new_dir.exists():
-        old_dir.rename(new_dir)
-    else:
-        new_id = recipe_id  # fallback: keep original id if rename not possible
-        new_dir = old_dir
-
-    # Compute and store content hash
-    file_data_list = []
-    for f in sorted(new_dir.iterdir()):
-        if f.is_file() and f.name not in ("thumbnail.jpg",) and not f.name.startswith("."):
-            file_data_list.append(f.read_bytes())
-    content_hash = _hash_files(file_data_list) if file_data_list else ""
-
-    # Update recipe record with new id, title, and hash
-    conn.execute("UPDATE recipes SET id=?, title=?, description=?, content_hash=? WHERE id=?",
-                 (new_id, title, data.get("description", ""), content_hash, recipe_id))
-    conn.execute("UPDATE import_queue    SET recipe_id=?, status='done' WHERE recipe_id=?", (new_id, recipe_id))
-    conn.execute("UPDATE recipe_categories SET recipe_id=? WHERE recipe_id=?", (new_id, recipe_id))
-    conn.execute("UPDATE recipe_tags       SET recipe_id=? WHERE recipe_id=?", (new_id, recipe_id))
-    conn.execute("UPDATE project_sessions  SET recipe_id=? WHERE recipe_id=?", (new_id, recipe_id))
-    conn.execute("UPDATE project_feedback  SET recipe_id=? WHERE recipe_id=?", (new_id, recipe_id))
-    conn.execute("UPDATE annotations       SET recipe_id=? WHERE recipe_id=?", (new_id, recipe_id))
-    conn.execute("DELETE FROM recipe_categories WHERE recipe_id=?", (new_id,))
-    conn.execute("DELETE FROM recipe_tags       WHERE recipe_id=?", (new_id,))
-    _save_cats_tags(conn, new_id, data.get("categories", ""), data.get("tags", ""))
-    _log_user_action(
-        conn,
-        current_user,
-        "recipe_added",
-        recipe_id=new_id,
-        recipe_title=title,
-        metadata={"import_group": data.get("group_name", "")},
-    )
-    conn.commit()
-    conn.close()
-    return {"status": "confirmed", "recipe_id": new_id}
+    new_dir = old_dir
+    renamed = False
+    try:
+        conn.execute('BEGIN IMMEDIATE')
+        # Imported metadata already has child rows. Move the recipe and its
+        # references together, validating foreign keys at transaction commit.
+        conn.execute('PRAGMA defer_foreign_keys=ON')
+        if not conn.execute("SELECT recipe_id FROM import_queue WHERE recipe_id=? AND status='staged'", (recipe_id,)).fetchone():
+            raise HTTPException(status_code=404, detail="Staged recipe not found")
+        new_id, new_dir = _unique_recipe_dir(title)
+        if old_dir.exists() and not new_dir.exists():
+            old_dir.rename(new_dir)
+            renamed = True
+        else:
+            new_id, new_dir = recipe_id, old_dir
+        file_data_list = [p.read_bytes() for p in sorted(new_dir.iterdir())
+                          if p.is_file() and p.name != 'thumbnail.jpg' and not p.name.startswith('.')]
+        content_hash = _hash_files(file_data_list) if file_data_list else ''
+        conn.execute("UPDATE recipes SET id=?, title=?, description=?, content_hash=? WHERE id=?",
+                     (new_id, title, data.get("description", ""), content_hash, recipe_id))
+        for table in ('import_queue','recipe_categories','recipe_tags','project_sessions','project_feedback','annotations'):
+            conn.execute(f'UPDATE {table} SET recipe_id=? WHERE recipe_id=?', (new_id,recipe_id))
+        conn.execute("UPDATE import_queue SET status='done' WHERE recipe_id=?", (new_id,))
+        from app.drops_import.service import finalize as finalize_drops
+        finalize_drops(conn, recipe_id, new_id, current_user)
+        conn.execute("DELETE FROM recipe_categories WHERE recipe_id=?", (new_id,))
+        conn.execute("DELETE FROM recipe_tags WHERE recipe_id=?", (new_id,))
+        _save_cats_tags(conn, new_id, data.get("categories", ""), data.get("tags", ""))
+        _log_user_action(conn, current_user, 'recipe_added', recipe_id=new_id, recipe_title=title,
+                         metadata={'import_group':data.get('group_name','')})
+        conn.commit()
+        return {"status": "confirmed", "recipe_id": new_id}
+    except Exception:
+        conn.rollback()
+        if renamed and new_dir.exists() and not old_dir.exists():
+            new_dir.rename(old_dir)
+        raise
+    finally:
+        conn.close()
 
 
 def import_discard(recipe_id: str, current_user: dict = Depends(get_current_user)):
@@ -1464,6 +1511,8 @@ def import_discard(recipe_id: str, current_user: dict = Depends(get_current_user
     if recipe_dir is None:
         raise HTTPException(status_code=404, detail="Recipe not found")
     conn = get_db()
+    conn.execute("DELETE FROM recipe_sources WHERE recipe_id=?", (recipe_id,))
+    conn.execute("UPDATE drops_import_jobs SET status='cancelled',stage='cancelled' WHERE recipe_id=?", (recipe_id,))
     conn.execute("DELETE FROM recipe_categories WHERE recipe_id=?", (recipe_id,))
     conn.execute("DELETE FROM recipe_tags       WHERE recipe_id=?", (recipe_id,))
     conn.execute("DELETE FROM recipes           WHERE id=?",        (recipe_id,))

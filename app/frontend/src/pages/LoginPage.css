@@ -124,6 +124,7 @@
 .login-btn:hover:not(:disabled) { background: var(--terracotta-light); }
 .login-btn:active { opacity: 0.85; }
 .login-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+.login-sso { justify-content: center; min-height: 48px; }
 
 /* ── 2FA step extras ───────────────────────────────────────────────────────── */
 .login-2fa-hint {

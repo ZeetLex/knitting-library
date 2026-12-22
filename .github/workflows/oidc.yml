@@ -1,0 +1,49 @@
+name: OIDC integration tests
+
+on:
+  pull_request:
+  push:
+    branches: [beta, main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  oidc:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: |
+            app/backend/requirements.txt
+            app/backend/requirements.lock
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: app/frontend/package-lock.json
+      - name: Install backend dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y poppler-utils
+          python -m pip install -r app/backend/requirements.txt -c app/backend/requirements.lock
+      - name: Run backend tests
+        working-directory: app/backend
+        env:
+          KNITTING_DATA_DIR: ${{ runner.temp }}/knitting-data
+          KNITTING_LOG_DIR: ${{ runner.temp }}/knitting-logs
+        run: python -m unittest discover -s tests
+      - name: Build frontend and install Chromium
+        working-directory: app/frontend
+        run: |
+          npm ci --legacy-peer-deps
+          npm run validate:locales
+          npm run build
+          npx playwright install --with-deps chromium
+      - name: Test sign-in in Chromium against Keycloak
+        run: python app/backend/tests/run_oidc_browser.py

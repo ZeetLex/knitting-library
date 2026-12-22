@@ -2,7 +2,7 @@
 
 Thank you for your interest in contributing to Knitting Library.
 
-Knitting Library is a self-hosted knitting pattern and inventory manager. The project is currently in beta, so contributions that improve reliability, usability, documentation, accessibility, translations, and security are especially welcome.
+Knitting Library is a self-hosted knitting pattern and inventory manager. Contributions that improve reliability, usability, documentation, accessibility, translations, and security are especially welcome.
 
 ## Before You Start
 
@@ -72,8 +72,8 @@ You will need:
 
 * Git.
 * Docker with Docker Compose.
-* A current Node.js and npm installation for frontend development.
-* A suitable Python environment for backend development.
+* Node.js 20.19 or newer with npm for frontend development.
+* Python 3.12 and Poppler (`poppler-utils`) for backend development.
 
 Fork the repository and clone your fork:
 
@@ -98,17 +98,17 @@ Refer to the repository files and Docker configuration for the current developme
 
 ## Creating a Branch
 
-Do not make changes directly on your fork's `main` branch.
+Development happens on the `beta` branch; `main` holds released versions. Do not make changes directly on your fork's `main` or `beta` branch.
 
-Update your local copy first:
+Update your local copy of `beta` first:
 
 ```bash
-git checkout main
 git fetch upstream
-git merge upstream/main
+git checkout -b beta upstream/beta   # first time only; afterwards: git checkout beta
+git merge upstream/beta
 ```
 
-Create a focused branch:
+Then create a focused branch from `beta`:
 
 ```bash
 git checkout -b fix/short-description
@@ -226,6 +226,21 @@ Before submitting a pull request:
 * Test both a clean installation and an existing data directory when relevant.
 * Check application and browser logs for unexpected errors.
 
+Common commands:
+
+```bash
+# Backend (from app/backend, with requirements.txt installed)
+python -m unittest discover -s tests
+
+# Frontend (from app/frontend, after npm ci --legacy-peer-deps)
+npm run build
+npm run test:viewer
+npm run test:guided
+npm run validate:locales
+```
+
+Browser tests such as `npm run test:projects:browser` and `npm run test:navigation:browser` use Playwright (`npx playwright install chromium`) and expect a running instance of the app; read the top of each script in `app/frontend/scripts/` for the address and setup it uses.
+
 For bug fixes, include a regression test where practical.
 
 In the pull request, state exactly what you tested.
@@ -262,7 +277,7 @@ When your branch is ready:
 git push origin your-branch-name
 ```
 
-Then open a pull request against the repository's `main` branch.
+Then open a pull request against the repository's `beta` branch. Changes are tested there and reach `main` with the next release.
 
 A good pull request should include:
 

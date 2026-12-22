@@ -77,12 +77,7 @@ def setup_admin(data: dict, request: Request):
         if _users_exist(conn):
             raise HTTPException(status_code=409, detail="Setup has already been completed")
         user = _insert_initial_admin(conn, username, password)
-        token = secrets.token_hex(32)
-        session_exp = (datetime.utcnow() + timedelta(days=SESSION_LIFETIME_DAYS)).isoformat()
-        conn.execute(
-            "INSERT INTO sessions (token, user_id, created_date, expires_at, is_challenge) VALUES (?,?,?,?,0)",
-            (token, user["id"], user["created_date"], session_exp)
-        )
+        token = _issue_login_session(conn, user)
     response = JSONResponse({"token": token, "user": _user_dict(dict(user))})
     _set_auth_cookies(response, token, request)
     _auth_ok(request, username)
@@ -164,31 +159,30 @@ def login(data: dict, request: Request):
 
     _clear_attempts(ip)
 
-    token = secrets.token_hex(32)
-    now   = datetime.utcnow().isoformat()
-
-    # If 2FA is enabled, issue a short-lived challenge token — not a real session yet
-    if user["totp_enabled"]:
-        challenge_exp = (datetime.utcnow() + timedelta(minutes=CHALLENGE_LIFETIME_MINS)).isoformat()
-        conn.execute(
-            "INSERT INTO sessions (token, user_id, created_date, expires_at, is_challenge) VALUES (?,?,?,?,1)",
-            (token, user["id"], now, challenge_exp)
-        )
-        conn.commit()
-        conn.close()
-        return {"needs_2fa": True, "challenge_token": token}
-
-    session_exp = (datetime.utcnow() + timedelta(days=SESSION_LIFETIME_DAYS)).isoformat()
-    conn.execute(
-        "INSERT INTO sessions (token, user_id, created_date, expires_at, is_challenge) VALUES (?,?,?,?,0)",
-        (token, user["id"], now, session_exp)
-    )
+    token = _issue_login_session(conn, user)
     conn.commit()
     conn.close()
+    if user["totp_enabled"]:
+        return {"needs_2fa": True, "challenge_token": token}
     _auth_ok(request, username)
     response = JSONResponse({"token": token, "user": _user_dict(dict(user))})
     _set_auth_cookies(response, token, request)
     return response
+
+
+def _issue_login_session(conn, user) -> str:
+    token = secrets.token_hex(32)
+    now = datetime.utcnow()
+    needs_2fa = bool(user["totp_enabled"])
+    lifetime = (
+        timedelta(minutes=CHALLENGE_LIFETIME_MINS) if needs_2fa
+        else timedelta(days=SESSION_LIFETIME_DAYS)
+    )
+    conn.execute(
+        "INSERT INTO sessions (token, user_id, created_date, expires_at, is_challenge) VALUES (?,?,?,?,?)",
+        (token, user["id"], now.isoformat(), (now + lifetime).isoformat(), int(needs_2fa)),
+    )
+    return token
 
 
 def logout(request: Request):
@@ -224,12 +218,15 @@ def get_navigation_progress(current_user: dict = Depends(get_current_user)):
 
 
 def save_navigation_progress(data: dict = Body(default={}), current_user: dict = Depends(get_current_user)):
-    allowed_views = {"home", "recipes", "inventory", "yarnDatabase", "settings", "stats", "help"}
+    allowed_views = {"projects", "home", "recipes", "inventory", "yarnDatabase", "settings", "stats", "help"}
     active_view = str(data.get("activeView") or data.get("active_view") or "home")
     if active_view not in allowed_views:
         active_view = "home"
     payload = {
         "activeView": active_view,
+        "projectId": str(data.get("projectId") or "")[:160],
+        "returnView": str(data.get("returnView") or "recipes")[:40],
+        "returnProjectId": str(data.get("returnProjectId", data.get("projectId")) or "")[:160],
         "recipeId": str(data.get("recipeId") or "")[:160],
         "initialViewMode": str(data.get("initialViewMode") or data.get("initial_view_mode") or "original")[:40],
         "yarnId": str(data.get("yarnId") or "")[:160],
@@ -360,12 +357,12 @@ def forgot_password(data: dict, request: Request):
         raise HTTPException(status_code=400, detail="Username or email required")
     conn = get_db()
     user = conn.execute(
-        "SELECT id, username, email FROM users "
+        "SELECT id, username, email, password_hash != '' AS has_local_password FROM users "
         "WHERE lower(username)=? OR (email != '' AND lower(email)=?)",
         (username_or_email, username_or_email)
     ).fetchone()
     _GENERIC = {"message": "If an account with that username or email exists and has an address on file, a new password has been sent."}
-    if not user or not user["email"]:
+    if not user or not user["email"] or not user["has_local_password"]:
         conn.close()
         return _GENERIC
     # Build email before committing the DB change so a send failure leaves the password intact
@@ -454,9 +451,13 @@ def verify_2fa_login(data: dict, request: Request):
     The first login step returns needs_2fa=True and a temporary challenge token
     instead of a full session token. This endpoint exchanges the challenge + TOTP
     code for a real session token."""
-    import pyotp
     challenge = data.get("challenge_token", "")
     code      = data.get("code", "").strip()
+    return _complete_2fa_login(challenge, code, request)
+
+
+def _complete_2fa_login(challenge: str, code: str, request: Request):
+    import pyotp
     if not challenge or not code:
         raise HTTPException(status_code=400, detail="challenge_token and code required")
     conn = get_db()
@@ -476,6 +477,9 @@ def verify_2fa_login(data: dict, request: Request):
         conn.close()
         _auth_fail(request, reason="2fa_challenge_expired", username=row["username"])
         raise HTTPException(status_code=401, detail="Challenge expired — please log in again")
+    if not row["totp_enabled"] or not row["totp_secret"]:
+        conn.close()
+        raise HTTPException(status_code=401, detail="Invalid or expired challenge")
     totp = pyotp.TOTP(row["totp_secret"])
     if not totp.verify(code, valid_window=1):
         conn.close()
@@ -483,12 +487,14 @@ def verify_2fa_login(data: dict, request: Request):
         raise HTTPException(status_code=401, detail="Incorrect 2FA code")
     # Upgrade the challenge session to a real session with a full expiry
     session_exp = (datetime.utcnow() + timedelta(days=SESSION_LIFETIME_DAYS)).isoformat()
-    conn.execute(
-        "UPDATE sessions SET is_challenge=0, expires_at=? WHERE token=?",
+    updated = conn.execute(
+        "UPDATE sessions SET is_challenge=0, expires_at=? WHERE token=? AND is_challenge=1",
         (session_exp, challenge)
     )
     conn.commit()
     conn.close()
+    if not updated.rowcount:
+        raise HTTPException(status_code=401, detail="Invalid or expired challenge")
     _auth_ok(request, row["username"])
     response = JSONResponse({"token": challenge, "user": _user_dict(dict(row))})
     _set_auth_cookies(response, challenge, request)

@@ -61,6 +61,7 @@ export function AppProvider({ children }) {
   const [colourTheme, setColourTheme] = useState('terracotta');
   const [background, setBackground]   = useState('floral');
   const [language, setLanguage]       = useState('en');
+  useEffect(() => { document.documentElement.lang = language; }, [language]);
   const [currency, setCurrency]       = useState('NOK');
   const [loading, setLoading]         = useState(true);
   const [brandingLoading, setBrandingLoading] = useState(true);
@@ -205,11 +206,13 @@ export function AppProvider({ children }) {
     }
   }, [background, colourTheme]);
 
+  const patchUser = useCallback((fields) => setUser(u => (u ? { ...u, ...fields } : u)), []);
+
   return (
     <AppContext.Provider value={{
       user, theme, colourTheme, background, language, currency, currencySymbol, t,
       branding, refreshBranding, applyBranding,
-      loading: loading || brandingLoading, setupRequired, login, logout, updateSettings
+      loading: loading || brandingLoading, setupRequired, login, logout, updateSettings, patchUser
     }}>
       {children}
     </AppContext.Provider>

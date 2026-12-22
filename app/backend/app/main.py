@@ -9,8 +9,14 @@ from app.service_registry import wire_services
 from app.admin.routes import router as admin_router
 from app.ai.routes import router as ai_router
 from app.ai.chatgpt_routes import router as chatgpt_router
+from app.projects import router as projects_router
+from app.guided.routes import router as guided_router
+from app.guided import jobs as guided_jobs
+from app.drops_import.routes import router as drops_router
+from app.drops_import import service as drops_service
 from app.auth.routes import router as auth_router
 from app.auth.service import bootstrap_admin
+from app.auth.oidc import router as oidc_router
 from app.core.routes import router as core_router
 from app.inventory.routes import router as inventory_router
 from app.recipes.routes import router as recipes_router
@@ -46,7 +52,11 @@ def create_app() -> FastAPI:
     logging.getLogger("uvicorn.access").addFilter(security.redact_access_log_url)
     app.middleware("http")(security.csrf_cookie_guard)
 
+    app.include_router(guided_router)
+    app.include_router(drops_router)
+    app.include_router(projects_router)
     app.include_router(auth_router)
+    app.include_router(oidc_router)
     app.include_router(admin_router)
     app.include_router(core_router)
     app.include_router(recipes_router)
@@ -60,6 +70,8 @@ def create_app() -> FastAPI:
 
     app.router.add_event_handler("startup", bootstrap_admin)
     app.on_event("startup")(ai_service._resume_ai_queue_on_startup)
+    app.on_event("startup")(guided_jobs.resume)
+    app.on_event("startup")(drops_service.resume)
     app.middleware("http")(static.spa_static_middleware)
     return app
 

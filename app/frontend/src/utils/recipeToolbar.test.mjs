@@ -8,9 +8,10 @@ test('reading choices reflect actual sources without duplicate Original', () => 
   assert.deepEqual(recipeReadingViews({ images: ['page.jpg'] }, false), ['images']);
   assert.deepEqual(recipeReadingViews({ has_pdf: true, has_images: true }, true), ['pdf', 'images', 'text']);
   assert.deepEqual(recipeReadingViews({}, false), ['original']);
+  assert.deepEqual(recipeReadingViews({ has_pdf: true }, true, true), ['pdf', 'guided', 'text']);
 });
 test('saved text remains selectable without enabling AI review', () => {
-  for (const [ai, saved, expected] of [[false,false,false], [false,true,true], [true,false,true], [true,true,true]]) {
+  for (const [ai, saved, expected] of [[false,false,true], [false,true,true], [true,false,true], [true,true,true]]) {
     const available = recipeViewAvailability('original', ai, saved);
     assert.equal(recipeReadingViews({ file_type: 'pdf' }, available.showText).includes('text'), expected);
   }

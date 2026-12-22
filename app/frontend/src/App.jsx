@@ -3,6 +3,7 @@ import { AppProvider, useApp } from './utils/AppContext';
 import LoginPage from './pages/LoginPage';
 import SetupPage from './pages/SetupPage';
 import HomePage from './pages/HomePage';
+import ProjectsPage from './pages/ProjectsPage';
 import Library from './pages/Library';
 import RecipeViewer from './pages/RecipeViewer';
 import YarnLibrary from './pages/YarnLibrary';
@@ -45,6 +46,21 @@ function readAppResume(user) {
 
 function AppInner() {
   const { user, loading, setupRequired, t } = useApp();
+  const [oidcResult, setOidcResult] = useState(() => new URLSearchParams(window.location.search).get('oidc'));
+  const oidcLinkResult = ['linked', 'link_error', 'link_conflict'].includes(oidcResult) ? oidcResult : null;
+  const clearOidcResult = () => {
+    const url = new URL(window.location.href);
+    url.searchParams.delete('oidc');
+    window.history.replaceState(window.history.state, '', url);
+    setOidcResult(null);
+  };
+  const [projectId, setProjectId] = useState(null);
+  const [returnProjectId, setReturnProjectId] = useState(null);
+  const [returnView, setReturnView] = useState('recipes');
+  const [projectOrigin, setProjectOrigin] = useState(() => {
+    try { return sessionStorage.getItem('knitting_project_origin') || 'projects'; } catch { return 'projects'; }
+  });
+  useEffect(() => { try { sessionStorage.setItem('knitting_project_origin', projectOrigin); } catch {} }, [projectOrigin]);
   const [activeView, setActiveView]           = useState('home');
   const [viewingRecipeId, setViewingRecipeId] = useState(null);
   const [viewingYarnId, setViewingYarnId]     = useState(null);
@@ -84,6 +100,9 @@ function AppInner() {
       recipeId: data.recipeId || '',
       initialViewMode: data.initialViewMode || 'original',
       yarnId: data.yarnId || '',
+      projectId: data.projectId || '',
+      returnView: data.returnView || 'recipes',
+      returnProjectId: data.returnProjectId || '',
     };
     saveAppResume(user, payload);
     saveNavigationProgress(payload).catch(() => {});
@@ -138,6 +157,9 @@ function AppInner() {
   }, [user]);
 
   const handleNavigate = (view) => {
+    if (oidcLinkResult) clearOidcResult();
+    setProjectId(null);
+    setReturnView('recipes');
     setActiveView(view);
     setViewingRecipeId(null);
     setViewingYarnId(null);
@@ -148,7 +170,11 @@ function AppInner() {
     persistAppLocation({ activeView: view });
   };
 
-  const navigateApp = (view) => {
+  const navigateApp = async (view) => {
+    const request = new CustomEvent('project-navigation-request', { cancelable: true, detail: { pending: [] } });
+    if (!window.dispatchEvent(request)) return;
+    try { await Promise.all(request.detail.pending); } catch { return; }
+    if (view === 'projects') setProjectOrigin('projects');
     if (view === 'settings') {
       setShowSettings(true);
       setShowStats(false);
@@ -179,7 +205,11 @@ function AppInner() {
     handleNavigate(view);
   };
 
-  const openRecipe = (id, initialView = 'original') => {
+  const openRecipe = (id, initialView = 'original', project = null, origin = null) => {
+    const destination = origin || { view: project ? 'projects' : 'recipes', projectId: project?.id || null };
+    setReturnProjectId(destination.projectId || null);
+    setProjectId(project?.id || null);
+    setReturnView(destination.view);
     setActiveView('recipes');
     setGlobalToolsOpen(false);
     setShowSettings(false);
@@ -187,7 +217,17 @@ function AppInner() {
     setShowHelp(false);
     setRecipeInitialView(initialView);
     setViewingRecipeId(id);
-    persistAppLocation({ activeView: 'recipes', recipeId: id, initialViewMode: initialView });
+    persistAppLocation({ activeView: 'recipes', recipeId: id, initialViewMode: initialView, projectId: project?.id, returnView: destination.view, returnProjectId: destination.projectId });
+  };
+
+  const selectProject = (id) => {
+    setProjectId(id); setActiveView('projects'); setViewingRecipeId(null);
+    persistAppLocation({ activeView: 'projects', projectId: id });
+  };
+  const backFromRecipe = () => {
+    setViewingRecipeId(null); setActiveView(returnView);
+    setProjectId(returnView === 'projects' ? returnProjectId : null);
+    persistAppLocation({ activeView: returnView, projectId: returnView === 'projects' ? returnProjectId : null });
   };
 
   const openYarn = (id) => {
@@ -233,6 +273,10 @@ function AppInner() {
     }
     if (resumeCheckedRef.current) return;
     resumeCheckedRef.current = true;
+    if (oidcLinkResult) {
+      setShowSettings(true);
+      return;
+    }
     let cancelled = false;
     const applySaved = (saved) => {
       if (!saved?.activeView || cancelled) return;
@@ -244,6 +288,9 @@ function AppInner() {
         setViewingYarnId(null);
         return;
       }
+      setProjectId(saved.projectId || null);
+      setReturnView(saved.returnView || 'recipes');
+      setReturnProjectId(saved.returnProjectId === undefined ? saved.projectId || null : saved.returnProjectId || null);
       setActiveView(saved.activeView);
       setViewingRecipeId(saved.activeView === 'recipes' && saved.recipeId ? saved.recipeId : null);
       setViewingYarnId(saved.activeView === 'yarnDatabase' && saved.yarnId ? saved.yarnId : null);
@@ -253,7 +300,7 @@ function AppInner() {
       .then(saved => applySaved(saved?.exists ? saved : readAppResume(user)))
       .catch(() => applySaved(readAppResume(user)));
     return () => { cancelled = true; };
-  }, [user]);
+  }, [user, oidcLinkResult]);
 
   // Mounted as the second child of every `.app` branch (with a stable key) so the
   // settings/stats/help early returns reconcile it to the same instance instead of
@@ -275,7 +322,7 @@ function AppInner() {
   );
 
   if (setupRequired) return <SetupPage />;
-  if (!user) return <LoginPage />;
+  if (!user) return <LoginPage oidcResult={oidcResult} clearOidcResult={clearOidcResult} />;
 
   if (showSettings) return (
     <div className="app">
@@ -296,7 +343,10 @@ function AppInner() {
         onOpenTools={() => setGlobalToolsOpen(true)}
         toolsOpen={globalToolsOpen}
       >
-        <SettingsPage onBack={() => setShowSettings(false)} />
+        <SettingsPage oidcResult={oidcLinkResult} onBack={() => {
+          if (oidcLinkResult) clearOidcResult();
+          setShowSettings(false);
+        }} />
       </AppShell>
       {globalToolsPanel}
       {pendingReleases.length > 0 && (
@@ -370,7 +420,8 @@ function AppInner() {
         onImportRecipe={handleImportRecipe}
         onAddYarn={handleAddYarn}
         onAddTool={handleAddTool}
-        onRecipeBack={() => { setViewingRecipeId(null); persistAppLocation({ activeView: 'recipes' }); }}
+        onRecipeBack={backFromRecipe}
+        recipeBackLabel={returnView === 'projects' ? t('projectsTitle') : returnView === 'home' ? t('navHome') : t('backToLibrary')}
         queue={workQueue}
         onOpenImport={() => setImportOpen(true)}
         onOpenRecipe={(id, initialView = 'text') => openRecipe(id, initialView)}
@@ -383,6 +434,7 @@ function AppInner() {
         {activeView === 'home' && (
           <HomePage
             onOpenRecipe={openRecipe}
+            onOpenProject={p => { setProjectOrigin('home'); selectProject(p.id); }}
             onNavigate={navigateApp}
             onAddRecipe={handleImportRecipe}
             latestRelease={latestRelease}
@@ -400,12 +452,16 @@ function AppInner() {
         )}
 
         {/* ── Recipes ── */}
+        {activeView === 'projects' && <ProjectsPage projectId={projectId} backLabel={projectOrigin === 'home' ? t('navHome') : t('projectsTitle')} onSelect={id => { if (!id && projectOrigin === 'home') navigateApp('home'); else selectProject(id); }} onOpenRecipe={(p, fromList = false) => openRecipe(p.recipe.id, 'original', p, { view: 'projects', projectId: fromList ? null : p.id })} />}
         {activeView === 'recipes' && (
           viewingRecipeId ? (
             <RecipeViewer
+              selectedProjectId={projectId}
               recipeId={viewingRecipeId}
+              backLabel={returnView === 'projects' ? t('projectsTitle') : returnView === 'home' ? t('navHome') : t('backToLibrary')}
               initialViewMode={recipeInitialView}
-              onBack={() => { setViewingRecipeId(null); persistAppLocation({ activeView: 'recipes' }); }}
+              onBack={backFromRecipe}
+              onOpenProject={id => { setProjectOrigin('projects'); selectProject(id); }}
               onDeleted={() => { setViewingRecipeId(null); setRefreshKey(k => k + 1); persistAppLocation({ activeView: 'recipes' }); }}
               onTextJobQueued={refreshWorkQueue}
             />

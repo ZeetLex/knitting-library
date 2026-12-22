@@ -4,7 +4,7 @@ This guide collects the practical details that do not need to live in the projec
 
 ## Requirements
 
-Use Docker Desktop, Docker Engine, or another Docker-compatible host, or follow [Running without Docker](#running-without-docker) for a native Python service with a built frontend and Poppler.
+Use Docker Desktop, Docker Engine, or another Docker-compatible host on `linux/amd64` or `linux/arm64` (for example a Raspberry Pi 4 or 5 with a 64-bit OS), or follow [Running without Docker](#running-without-docker) for a native Python service with a built frontend and Poppler.
 
 Docker Desktop is available from `https://www.docker.com/products/docker-desktop/`.
 
@@ -73,7 +73,7 @@ services:
       - /path/to/your/logs:/logs
 ```
 
-`PUID` and `PGID` control host ownership for files written to `/data` and `/logs`. Docker Desktop users can usually set these to `0` or omit them.
+`PUID` and `PGID` control host ownership for files written to `/data` and `/logs`, and the server runs as that user and group instead of root. Docker Desktop users can usually set these to `0` or omit them, which keeps the server running as root. If the data or log folder cannot be written by `PUID` (some network shares ignore ownership changes), the container logs a warning in `supervisord.log` and runs as root so the library keeps working.
 
 The defaults remain `/data`, `/logs`, and `/app/frontend/build`. Override them with `KNITTING_DATA_DIR`, `KNITTING_LOG_DIR`, and `KNITTING_STATIC_DIR` respectively. Explicit values must be absolute paths; blank values keep defaults. If changing a container data/log path, change the corresponding volume target too. Native deployments must provide these variables through their service manager and configure Uvicorn output separately. See [Running without Docker](#running-without-docker) for native setup, log destinations, and password recovery, and [Moving existing data and custom Docker paths](#moving-existing-data-and-custom-docker-paths) for migration instructions.
 
@@ -81,7 +81,7 @@ The defaults remain `/data`, `/logs`, and `/app/frontend/build`. Override them w
 
 The backend can run directly as an unprivileged Python service and serve both the API and the built frontend. Use Python 3.12, Node.js 20.19+ (or a compatible newer release) to build the frontend, and Poppler (`poppler-utils` on Debian/Ubuntu) for PDF processing. Node.js is only needed during the build.
 
-Serve the app at the root of its own hostname. URL subpath hosting, a YunoHost package, and YunoHost SSO integration are not provided by these instructions.
+Serve the app at the root of its own hostname, or under a path such as `/knitting` by setting `KNITTING_BASE_PATH` as described in [Serve under a path prefix](#serve-under-a-path-prefix). A YunoHost package and YunoHost SSO integration are not provided by these instructions.
 
 From the repository root, create a virtual environment and build the frontend:
 
@@ -162,9 +162,35 @@ Changing `KNITTING_DATA_DIR` does not move data. Stop the service, back up the c
 
 Existing Docker deployments need no configuration changes. The variables select paths **inside** the container. If overriding data or log paths in `.env`, update the Compose volume targets to match; for example, `KNITTING_DATA_DIR=/storage` requires `./data:/storage` instead of `./data:/data`. A custom static directory must contain the built frontend and be copied or mounted into the container. Changing only the host side of an existing bind mount does not require these variables.
 
+## Single sign-on (OIDC)
+
+Knitting Library supports OpenID Connect with providers such as Authentik, Authelia, and Pocket ID. After creating the initial local administrator, open **Settings → Security & sign-in → Single sign-on (OIDC)** to enter the provider settings and enable SSO. The [OIDC setup guide](docs/oidc.md) covers registering the provider client, HTTPS, and manual account linking.
+
+### Deployment overrides
+
+For Docker Compose, put any overrides in the deployment's `.env` and run `docker compose up -d` to apply the changed environment. For a native installation, set them in the service environment and restart the service. Nonblank values override the corresponding saved setting and make it read-only in the app. Removing an override restores the saved setting. A client secret entered in the app is stored in the library database, so protect database backups. A secret supplied through the environment stays in the deployment configuration.
+
+| Environment variable | Purpose |
+| --- | --- |
+| `KNITTING_OIDC_ISSUER` | Exact issuer URL from the provider's discovery document |
+| `KNITTING_OIDC_APP_URL` | Public HTTPS origin of Knitting Library |
+| `KNITTING_OIDC_CLIENT_ID` | Provider client ID |
+| `KNITTING_OIDC_CLIENT_SECRET` | Provider client secret |
+| `KNITTING_OIDC_TOKEN_AUTH_METHOD` | `client_secret_basic` by default, or `client_secret_post` for providers such as Pocket ID |
+| `KNITTING_OIDC_LABEL` | Text used for the provider name on the sign-in button |
+| `KNITTING_OIDC_AUTO_CREATE` | `true` to allow first-sign-in account creation or `false` to keep it off. Leave blank to use the in-app setting, which defaults to off. |
+
+### Create accounts on first sign-in
+
+Restrict the provider client to people who should have library access before enabling **Create accounts on first sign-in** in the OIDC settings. For environment-managed deployments, set `KNITTING_OIDC_AUTO_CREATE=true` and apply the environment change. The separate **Enable single sign-on** switch must also be on.
+
+The first successful provider sign-in creates a regular account without a library password. The username comes from `preferred_username` in the ID token. It must be available and contain 1–64 printable characters after trimming. If you already have a library account, sign in with its password and link it in **My Account**. Accounts are never merged by username or email. With Pocket ID, restrict the client's allowed groups and check `preferred_username` in the ID token preview with `openid` and `profile` selected. [Pocket ID scopes and claims](https://pocket-id.org/docs/guides/scopes-and-claims)
+
+Turning off automatic creation leaves existing links usable while SSO is enabled. Before switching providers or disabling SSO, set a local password for anyone who relies on SSO and needs continued access. This also lets them disconnect or relink their identity. To remove SSO access, revoke the person's access to the provider client before deleting the local account. Someone who still has provider access may create a new account while automatic creation is on. Existing library sessions last until sign-out or expiry unless they are revoked, such as when the library account is deleted.
+
 ## Mail Configuration
 
-SMTP can be configured interactively under **Settings -> Admin -> Mail Server** or by deployment environment variables. Environment variables are useful for YunoHost, container orchestration, and other managed installations where mail credentials are provisioned during installation.
+SMTP can be configured interactively under **Settings → Administration → Mail Server** or by deployment environment variables. Environment variables are useful for YunoHost, container orchestration, and other managed installations where mail credentials are provisioned during installation.
 
 Non-blank environment values override only the matching database-backed admin settings. Overridden fields are displayed as read-only in the admin interface. Blank or unset variables leave the saved admin value in control, and removing an override restores that saved value. Email templates remain editable in the interface. Environment credentials are read at runtime and are not copied into the application database.
 
@@ -236,18 +262,19 @@ The environment file uses unquoted `KEY=value` entries unless systemd escaping i
 
 ## Mobile Installation
 
-Open `http://YOUR-SERVER-IP:3000` in Safari on iPhone, then use Share -> Add to Home Screen.
+Open `http://YOUR-SERVER-IP:3000` in Safari on iPhone, then use Share -> Add to Home Screen. On Android, open it in Chrome and choose **Add to Home screen** or **Install app** from the menu.
 
 Knitting Library is designed primarily for mobile/PWA use while still supporting desktop browsers.
 
 ## Interface Overview
 
-- **Home dashboard**: overview counters, active projects, finished projects, and a Discover shelf that favors unfinished or not-started recipes.
-- **Mobile navigation**: bottom navigation for Home, Recipes, Add, Inventory, and Menu, with a collapsible mode for more reading space.
-- **Desktop navigation**: left sidebar with primary navigation and secondary links.
-- **Add menu**: one entry point for recipe uploads, folder imports, and yarn additions.
+- **Home dashboard**: count tiles that open Recipes, Projects (filtered to active or finished) and Inventory; active projects with their milestone progress; finished projects; and a Discover shelf that favors unfinished or not-started recipes.
+- **Mobile navigation**: bottom navigation for Home, Recipes, Projects, Inventory, and Menu, with a collapsible mode for more reading space. Menu holds Statistics, Help & Guide, and Settings.
+- **Desktop navigation**: left sidebar with primary navigation, the Add button, Tools, and secondary links.
+- **Add menu**: one entry point for recipe imports (files, folders, and DROPS links), yarn and thread, and tools. Start new projects from the Projects page or from a recipe.
+- **Help & Guide**: the in-app guide in all six languages, with a search that ignores capitals and accents. Press `/` on a computer to jump to the search box.
 - **Inventory**: yarn and thread samples, yarn stock, needles, tools, and notions in one place.
-- **Settings**: appearance, account, data, and admin tools grouped into focused sections.
+- **Settings**: Personal (appearance, language and region, My Account) and, for admins, Administration (users, security and sign-in, mail, AI, recipe PDFs, data, logs and update notes).
 
 ## Recipe Library
 
@@ -259,11 +286,25 @@ The recipe viewer supports scrollable pages, zoom, fullscreen, mobile swipe gest
 
 Image recipes include tools for crop, rotate, reorder, cover selection, and persistent quality adjustments. Quality edits can tune brightness/exposure, contrast, gamma, saturation, warmth, and sharpness, with an original-image restore option.
 
+## Import from DROPS
+
+Open the recipe import wizard and select **DROPS**. Paste a single garnstudio.com pattern link; its language follows the link. The app fetches the pattern and print view, downloads their pictures and chart symbols, and renders a PDF locally. Progress is shown in the wizard and work queue. You can leave and reopen the import while it runs.
+
+Check the suggested title, description, categories and tags in the normal import review before saving. The saved recipe includes its source link, PDF, diagrams and a directly extracted text version. AI is not required, and importing does not add owned yarn stock. Identical DROPS IDs in the same language are detected before downloading again.
+
+If DROPS refuses automated access, is unavailable, or the PDF renderer cannot run, open the original source, save its print view as a PDF, and use the **Files** import tab. The app does not attempt to bypass human checks. Docker includes Chromium for offline PDF printing; direct installations also need `chromium` or `chromium-browser` on PATH. Network requests are paced and successful public resources are cached for up to 24 hours.
+
 ## Text Recognition And Review
 
-Recipe pages can have a shared editable text version generated from scanned recipe images. Open a recipe, switch from **Original** to **Text version**, then create, edit, save, or regenerate the transcription.
+Recipe pages can have a shared editable text version generated from scanned recipe images. Open **Text version** to start recognition and follow page progress. When recognition finishes, review opens in the same tab. There is no separate Review tab.
 
-Text recognition is configured by an admin under **Settings -> Admin -> AI / Text recognition**. The beta workflow uses a vision-capable OpenAI-compatible model and sends each recipe image or PDF page directly to AI for plain text transcription, one page at a time. Results are stored beside the matching original image for review.
+Compare each page with its original, correct the text, and use **Review tools** to add diagrams or legends. On phones, switch between Text, Original and Compare. Navigation saves the current page; **Do later** saves your place. You can accept pages individually or finish early after confirming any unchecked pages.
+
+After finishing, Text version displays the saved, editable OCR text. Its **AI** button shows generation details and lets you delete the shared text and its review data, with confirmation. Original files, Guided content and project progress remain. Deleting returns to the start screen; stop pending OCR work before resetting.
+
+Text recognition is configured by an admin under **Settings → Administration → AI / Text recognition**. The workflow uses a vision-capable OpenAI-compatible model and sends each recipe image or PDF page directly to AI for plain text transcription, one page at a time. Results are stored beside the matching original image for review.
+
+Knitting Library also offers optional, experimental **Guided knitting**, with size-aware steps, source references and persistent background builds. Shared AI settings and task overrides support local LM Studio/Ollama endpoints, hosted APIs and the existing subscription connection. See the [guided knitting and local AI guide](docs/guided-knitting.md) for setup, model capabilities and limits.
 
 An optional second cleanup pass can send raw page text back to AI for Markdown cleanup after scanning completes. This cleanup step is disabled unless an admin enables it.
 
@@ -276,7 +317,7 @@ Compatible providers include:
 - LM Studio, for example `http://host.docker.internal:1234/v1`.
 - Other OpenAI-compatible local or hosted providers.
 
-The current beta workflow is user-guided:
+The workflow is user-guided:
 
 - AI vision sends each page image directly to the model, sequentially, and marks the job as ready for review.
 - Optional AI cleanup can format raw page text before review.
@@ -295,9 +336,9 @@ Draw or highlight directly on recipe pages. Brush, opacity, and color are adjust
 
 ## Recipe Knitting Tools
 
-Open **Verktøy** / **Tools** from the recipe action bar on mobile, or the wrench tool entry in recipe view, to use tools that stay attached to the current recipe and current user.
+Open **Tools** from the recipe toolbar to use tools that stay attached to the current recipe and current user. They open as a sheet from the bottom on phones and at the right edge on larger screens. Projects have the same tools in their workspace.
 
-The **Counter** tab tracks the current row with plus and minus controls. Tapping the large counter finishes an `omgang`/round, increases the completed-round count, and resets the large row counter to `0`. Long-pressing the large counter undoes one completed round. Saved counts can include a name, category, and note.
+The **Counter** tab has two modes. **Named counters** track separate things such as sleeves or repeats, each with its own count, name, reset, and delete. **Round counter** tracks the current row with plus and minus controls; tapping the large counter finishes an `omgang`/round, increases the completed-round count, and resets the row counter to `0`, and long-pressing it undoes one completed round. **Save checkpoint** records the current row and completed rounds with a name and an optional category and note, and **Saved checkpoints** lists them for review or editing.
 
 The **Increase/decrease** tab calculates how to distribute stitch increases or decreases evenly from the current stitch count to the desired stitch count.
 
@@ -305,15 +346,17 @@ The **Notes** tab is one large recipe note sheet. It auto-saves through the back
 
 ## Project Tracking
 
-Recipes can be marked active or finished per user account. Other users can start and finish the same recipe separately without changing your own project state.
+The **Projects** page lists every project, with filters for status and owner, a search, and Small, Medium, and Large cards. A project can stand alone or link to a recipe. Starting one from a recipe walks you through the setup step by step; it can record yarns, size, needles, tags, and notes, and optionally deduct skeins from inventory.
 
-Starting a project can link a yarn and color variant, optionally deducting skeins from inventory. Finished projects can be rated for quality, difficulty, and result with optional notes.
+Each project opens its own workspace with notes, knitting tools, and a milestone for a target row or round. Progress toward the milestone shows on the project card and on Home. Finish or reopen a project from its page, copy it to start again with the same setup, or archive it to hide it from normal lists. Choose **Archived** in the status filter to find and restore it.
 
-The Home dashboard shows active and finished projects from every user, including who started or finished them. Opening someone else's active project opens the recipe with your own project state, so you can start it yourself. Admin users can view and manage all project sessions.
+When you finish a project with an attached recipe, you can rate the recipe's quality, difficulty, and result on a six-star scale with optional notes, or skip the review. Reviews appear in the recipe's rating history.
+
+Other users can start the same recipe separately without changing your projects. The Home dashboard shows active and finished projects from every user, including who started or finished them. Admin users can view and manage all projects.
 
 ## Yarn And Inventory
 
-The yarn catalogue stores material, yardage, needle size, tension, seller, price, and color variants. Each color can have a name, price, and photo. URL import is early beta and currently works best with Sandnes Garn.
+The yarn catalogue stores material, yardage, needle size, tension, seller, price, and color variants. Each color can have a name, price, and photo. URL import is experimental and currently works best with Sandnes Garn.
 
 Inventory tracks yarn/thread samples, yarn stock, needles, tools, and notions. Yarn/thread entries can be saved with quantity `0` as project-planning samples, or with stock quantity for physical skeins. Quantity changes have quick controls and a history log.
 
@@ -335,9 +378,10 @@ After first run, your directory will contain:
 your-folder/
   docker-compose.yml
   data/
-    knitting.db       <- database
+    recipes.db        <- database
     recipes/          <- recipe files and thumbnails
     yarns/            <- yarn images
+    branding/         <- custom app icon, if set
   logs/
     uvicorn.log       <- API requests and errors; also streamed to docker logs
     supervisord.log   <- container startup and watchdog events
@@ -352,7 +396,7 @@ Copy the `data/` folder. It contains the database, recipe files, yarn images, an
 
 To restore, copy `data/` back and restart the container.
 
-Back up before updating, especially while the project is in beta.
+Back up before every update.
 
 ## Security Details
 
@@ -369,7 +413,8 @@ Back up before updating, especially while the project is in beta.
 | Security headers | CSP, X-Frame-Options, Referrer-Policy, Permissions-Policy |
 | API documentation | Disabled in production |
 | SQL injection | Parameterised queries throughout |
-| Path traversal | Filename sanitisation on uploads |
+| Path traversal | Filename sanitisation on uploads; file downloads limited to files the app manages |
+| Container user | Server runs as `PUID:PGID` when set, otherwise as root |
 | SSRF | Yarn URL scraper validates DNS/IPs and redirect hops |
 | Frontend dependencies | Vite build with committed npm lockfile |
 | HTTPS | Not built in; use a reverse proxy |
@@ -495,10 +540,11 @@ fail2ban-client status knitting-library
 | PDF thumbnail not showing | Large PDFs can take time to process. |
 | Cannot reach it on phone | Use the server IP, not `localhost`, and make sure the phone is on the same network. |
 | Annotations not saving | Check that the `./data` volume is mounted correctly. |
-| URL import did not fill everything | URL import is early beta; fill missing fields manually. |
+| URL import did not fill everything | URL import is experimental; fill missing fields manually. |
 | Live logs show nothing | Check `docker logs knitting-library` first, then confirm `./logs:/logs` is mounted. |
 | Requests show the same IP | Configure forwarded headers and `TRUSTED_PROXIES`. |
 | Port 8080 shows nothing | Check container logs with `docker logs knitting-library`. |
+| `supervisord.log` says PUID cannot write | The data or log folder refuses ownership changes, which is common on network shares. Make it writable for `PUID`/`PGID`, or set them to the folder's owner. The app runs as root until then. |
 
 ## Updating
 

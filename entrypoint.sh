@@ -1,6 +1,6 @@
 #!/bin/sh
 # entrypoint.sh — single-process: uvicorn serves both API and React frontend
-# No nginx, no permission issues, works with any PUID/PGID.
+# No nginx. Set PUID/PGID to own the data and run the server as that account.
 
 # Match Python's unset/blank defaults and validate before any filesystem changes.
 KNITTING_DATA_DIR=$(printf '%s' "${KNITTING_DATA_DIR:-}" | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')
@@ -57,11 +57,51 @@ log_supervisor "INFO  container started (uid=$(id -u) gid=$(id -g))"
 tail -n 0 -F "$KNITTING_LOG_DIR/uvicorn.log" &
 TAIL_PID=$!
 
+# ── Choose the account uvicorn runs as ────────────────────────────────────────
+# Started as root with a non-zero PUID, the server drops to PUID:PGID. Storage
+# that refuses the new owner (some network shares ignore chown) keeps the
+# previous behaviour of running as root, with a warning, instead of failing.
+RUN_AS=""
+if [ "$(id -u)" = "0" ] && [ "$PUID" != "0" ]; then
+    RUN_AS="${PUID}:${PGID}"
+    chown "$RUN_AS" "$KNITTING_LOG_DIR/uvicorn.log" 2>/dev/null || true
+    if ! su-exec "$RUN_AS" sh -c '
+        for target in "$1" "$1/recipes" "$1/yarns" "$2"; do [ -w "$target" ] || exit 1; done
+        for file in "$1/recipes.db" "$1/recipes.db-wal" "$1/recipes.db-shm" "$2/auth.log"; do
+            [ ! -e "$file" ] || [ -w "$file" ] || exit 1
+        done' _ "$KNITTING_DATA_DIR" "$KNITTING_LOG_DIR"; then
+        log_supervisor "WARN  PUID $PUID cannot write $KNITTING_DATA_DIR or $KNITTING_LOG_DIR; running as root instead"
+        RUN_AS=""
+    fi
+fi
+
+if [ -n "$RUN_AS" ]; then
+    # A secret file mounted for root only gets a private copy the server can read.
+    if [ -n "${KNITTING_ADMIN_PASSWORD_FILE:-}" ] && [ -f "$KNITTING_ADMIN_PASSWORD_FILE" ] \
+        && ! su-exec "$RUN_AS" test -r "$KNITTING_ADMIN_PASSWORD_FILE"; then
+        password_copy=$(mktemp /tmp/knitting-admin-password.XXXXXX) \
+            && cat "$KNITTING_ADMIN_PASSWORD_FILE" > "$password_copy" \
+            && chown "$RUN_AS" "$password_copy" && chmod 400 "$password_copy" \
+            && export KNITTING_ADMIN_PASSWORD_FILE="$password_copy"
+    fi
+    # Python and its libraries may look for a writable home directory.
+    export HOME=/tmp/knitting-home
+    mkdir -p "$HOME" && chown "$RUN_AS" "$HOME" && chmod 700 "$HOME"
+fi
+
+start_uvicorn() {
+    cd /app/backend || exit 1
+    if [ -n "$RUN_AS" ]; then
+        su-exec "$RUN_AS" uvicorn main:app --host 0.0.0.0 --port 8080 --access-log >> "$KNITTING_LOG_DIR/uvicorn.log" 2>&1 &
+    else
+        uvicorn main:app --host 0.0.0.0 --port 8080 --access-log >> "$KNITTING_LOG_DIR/uvicorn.log" 2>&1 &
+    fi
+    UVICORN_PID=$!
+}
+
 # ── Start uvicorn (serves React frontend + API on port 8080) ──────────────────
-cd /app/backend
-uvicorn main:app --host 0.0.0.0 --port 8080 --access-log >> "$KNITTING_LOG_DIR/uvicorn.log" 2>&1 &
-UVICORN_PID=$!
-log_supervisor "INFO  uvicorn started (pid $UVICORN_PID)"
+start_uvicorn
+log_supervisor "INFO  uvicorn started (pid $UVICORN_PID, user ${RUN_AS:-$(id -u):$(id -g)})"
 
 # ── Graceful shutdown ─────────────────────────────────────────────────────────
 shutdown() {
@@ -77,9 +117,9 @@ while true; do
     if ! kill -0 "$UVICORN_PID" 2>/dev/null; then
         log_supervisor "WARN  uvicorn exited — restarting"
         rotate_log "$KNITTING_LOG_DIR/uvicorn.log"
-        cd /app/backend
-        uvicorn main:app --host 0.0.0.0 --port 8080 --access-log >> "$KNITTING_LOG_DIR/uvicorn.log" 2>&1 &
-        UVICORN_PID=$!
+        touch "$KNITTING_LOG_DIR/uvicorn.log"
+        [ -z "$RUN_AS" ] || chown "$RUN_AS" "$KNITTING_LOG_DIR/uvicorn.log" 2>/dev/null || true
+        start_uvicorn
     fi
     sleep 10
 done

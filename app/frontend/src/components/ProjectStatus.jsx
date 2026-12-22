@@ -1,27 +1,25 @@
 /**
  * ProjectStatus.js
- * Shows start/finish button, yarn picker on start, session history.
+ * Shows project actions and session history.
  */
 
 import React, { useState, useEffect } from 'react';
-import { Play, CheckCircle, Clock, RotateCcw, Trash2, X, Search, Minus, Plus, Settings, Save } from 'lucide-react';
+import { Play, CheckCircle, Clock, RotateCcw, Trash2, X, Search, Settings, Save } from 'lucide-react';
 import { useApp } from '../utils/AppContext';
 import { getLanguageLocale } from '../utils/translations';
 import {
-  startProject,
   finishProject,
   clearSessions,
   fetchYarns,
   yarnImageUrl,
   yarnColourImageUrl,
-  fetchInventory,
-  saveFeedback,
   updateProjectSession,
   reopenProjectSession,
   deleteProjectSession,
 } from '../utils/api';
 import FeedbackModal from './FeedbackModal';
 import './ProjectStatus.css';
+import { projectDate, projectLocalInput as isoToLocalInput, projectInputToIso as localInputToIso } from '../utils/projectTime.mjs';
 
 function formatDuration(seconds, t) {
   if (seconds < 60) return `< 1${t('minutes')}`;
@@ -38,7 +36,7 @@ function formatDuration(seconds, t) {
 function formatDateTime(iso, lang) {
   if (!iso) return '—';
   // Compact format: "9 Mar, 06:29" — saves significant horizontal space
-  return new Date(iso).toLocaleString(getLanguageLocale(lang), {
+  return projectDate(iso).toLocaleString(getLanguageLocale(lang), {
     day: 'numeric', month: 'short',
     hour: '2-digit', minute: '2-digit',
   });
@@ -47,22 +45,8 @@ function formatDateTime(iso, lang) {
 function totalSeconds(sessions) {
   return sessions.reduce((sum, s) => {
     if (!s.finished_at) return sum;
-    return sum + (new Date(s.finished_at) - new Date(s.started_at)) / 1000;
+    return sum + (projectDate(s.finished_at) - projectDate(s.started_at)) / 1000;
   }, 0);
-}
-
-function isoToLocalInput(iso) {
-  if (!iso) return '';
-  if (!/[zZ]|[+-]\d\d:\d\d$/.test(iso)) return iso.slice(0, 16);
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return '';
-  const local = new Date(date.getTime() - date.getTimezoneOffset() * 60000);
-  return local.toISOString().slice(0, 16);
-}
-
-function localInputToIso(value) {
-  if (!value) return '';
-  return value.length === 16 ? `${value}:00` : value;
 }
 
 // ── Yarn Pill — small display of name + colour ───────────────────────────────
@@ -387,21 +371,11 @@ function ProjectSessionEditor({ recipeId, session, t, onClose, onUpdated }) {
 }
 
 // ── Main component ───────────────────────────────────────────────────────────
-export default function ProjectStatus({ recipe, onUpdated, enableExternalControls = false, controlsOnly = false }) {
+export default function ProjectStatus({ recipe, onUpdated, onStart }) {
   const { t, language, user } = useApp();
   const [loading, setLoading]         = useState(false);
   const [confirmClear, setConfirmClear] = useState(false);
-  const [showYarnPicker, setShowYarnPicker] = useState(false);
-  // Inventory step — shown after yarn is picked
-  const [showInventoryPicker, setShowInventoryPicker] = useState(false);
-  const [pendingYarn, setPendingYarn]   = useState(null);   // { yarn, colour }
-  const [inventoryItems, setInventoryItems] = useState([]);
-  const [selectedInvItem, setSelectedInvItem] = useState(null);
-  const [skeinsToUse, setSkeinsToUse]   = useState(1);
-  // Feedback modal
-  const [feedbackMode, setFeedbackMode] = useState(null);      // 'submit' | 'view' | null
-  const [feedbackSession, setFeedbackSession] = useState(null); // session object for view mode
-  const [pendingFinishSessionId, setPendingFinishSessionId] = useState(null);
+  const [feedback, setFeedback] = useState(null);
   const [editingSession, setEditingSession] = useState(null);
 
   const status   = recipe.project_status || 'none';
@@ -413,115 +387,22 @@ export default function ProjectStatus({ recipe, onUpdated, enableExternalControl
   const activeSession = sessions.find(s => s.id === recipe.active_session_id)
     || [...sessions].reverse().find(s => !s.finished_at);
 
-  const handleStartClick = () => setShowYarnPicker(true);
-
-  useEffect(() => {
-    if (!enableExternalControls) return undefined;
-    const handleProjectAction = () => {
-      if ((recipe.project_status || 'none') === 'active') return;
-      setShowYarnPicker(true);
-    };
-    window.addEventListener('knitting-recipe-start-project', handleProjectAction);
-    return () => window.removeEventListener('knitting-recipe-start-project', handleProjectAction);
-  }, [enableExternalControls, recipe.project_status]);
-
-  // Called when yarn (and optional colour) is chosen in the yarn picker
-  const handleYarnSelected = async (yarn, colour) => {
-    setShowYarnPicker(false);
-    // Load matching inventory items for this yarn+colour
-    try {
-      const allItems = await fetchInventory({ type: 'yarn' });
-      const matching = allItems.filter(i =>
-        (!yarn || i.yarn_id === yarn?.id) &&
-        (!colour || i.yarn_colour_id === colour?.id)
-      );
-      if (matching.length > 0) {
-        setPendingYarn({ yarn, colour });
-        setInventoryItems(matching);
-        setSelectedInvItem(null);
-        setSkeinsToUse(1);
-        setShowInventoryPicker(true);
-        return;
-      }
-    } catch {}
-    // No matching inventory — start directly
-    await doStartProject(yarn, colour, null, 0);
-  };
-
-  const doStartProject = async (yarn, colour, invItemId, skeins) => {
+  const ambiguousProject = !recipe.selected_project_id && sessions.filter(s => !s.finished_at && (isAdmin || s.user_id === user?.id)).length > 1;
+  const handleFinish = async () => {
+    if (ambiguousProject) return;
+    if (!activeSession || (!isAdmin && activeSession.user_id !== user?.id)) return;
     setLoading(true);
     try {
-      const result = await startProject(
-        recipe.id,
-        yarn?.id || null,
-        colour?.id || null,
-        invItemId || null,
-        skeins || 0
-      );
-      onUpdated(result);
+      onUpdated(await finishProject(recipe.id, activeSession.id));
+      setFeedback({ mode: 'submit', session: activeSession });
     } catch (e) { alert(e.message); }
     finally { setLoading(false); }
-  };
-
-  const handleInventoryConfirm = async () => {
-    setShowInventoryPicker(false);
-    await doStartProject(
-      pendingYarn?.yarn,
-      pendingYarn?.colour,
-      selectedInvItem?.id || null,
-      selectedInvItem ? skeinsToUse : 0
-    );
-    setPendingYarn(null);
-  };
-
-  const handleInventorySkip = async () => {
-    setShowInventoryPicker(false);
-    await doStartProject(pendingYarn?.yarn, pendingYarn?.colour, null, 0);
-    setPendingYarn(null);
-  };
-
-  // Finish button clicked → find the active session ID, show feedback modal first
-  const handleFinish = () => {
-    setPendingFinishSessionId(activeSession?.id || null);
-    setFeedbackMode('submit');
-  };
-
-  // User submitted feedback → save it, then finish the project
-  const handleFeedbackSubmit = async ({ recipe: rr, difficulty, result, notes }) => {
-    setLoading(true);
-    try {
-      // Save feedback AND finish the session in one atomic backend call
-      const updated = await saveFeedback(recipe.id, {
-        session_id: pendingFinishSessionId,
-        rating_recipe: rr,
-        rating_difficulty: difficulty,
-        rating_result: result,
-        notes,
-        finish_session: true,   // backend finishes the session atomically
-      });
-      onUpdated(updated);
-    } catch (e) { alert(e.message); }
-    finally {
-      setLoading(false);
-      setFeedbackMode(null);
-      setPendingFinishSessionId(null);
-    }
-  };
-
-  // User skipped feedback → just finish
-  const handleFeedbackSkip = async () => {
-    setFeedbackMode(null);
-    setLoading(true);
-    try { onUpdated(await finishProject(recipe.id, pendingFinishSessionId)); }
-    catch (e) { alert(e.message); }
-    finally { setLoading(false); setPendingFinishSessionId(null); }
   };
 
   // Clicking a finished session → show its feedback in view mode
   const handleSessionClick = (session) => {
     if (!session.finished_at) return; // only finished sessions
-    setFeedbackSession(session);
-    setFeedbackMode('view');
+    setFeedback({ mode: 'view', session });
   };
 
   const handleClear = async () => {
@@ -533,86 +414,14 @@ export default function ProjectStatus({ recipe, onUpdated, enableExternalControl
 
   const modals = (
     <>
-      {showYarnPicker && (
-        <YarnPickerModal
-          t={t}
-          onSelect={handleYarnSelected}
-          onSkip={() => handleYarnSelected(null, null)}
-          onClose={() => setShowYarnPicker(false)}
-        />
-      )}
-
-      {showInventoryPicker && (
-        <div className="modal-overlay" onClick={e => e.target === e.currentTarget && handleInventorySkip()}>
-          <div className="inv-use-modal">
-            <div className="inv-use-header">
-              <h3>{t('useFromInventory')}</h3>
-              <button className="inv-modal-close" onClick={handleInventorySkip}><X size={18} /></button>
-            </div>
-            <p className="inv-use-sub">
-              {pendingYarn?.yarn
-                ? `${pendingYarn.yarn.name}${pendingYarn.colour ? ` — ${pendingYarn.colour.name}` : ''}`
-                : ''}
-            </p>
-
-            <div className="inv-use-items">
-              <button
-                className={`inv-use-item ${!selectedInvItem ? 'inv-use-item--selected' : ''}`}
-                onClick={() => setSelectedInvItem(null)}
-              >
-                <span className="inv-use-item-name">{t('noInventoryItem')}</span>
-              </button>
-
-              {inventoryItems.map(item => (
-                <button
-                  key={item.id}
-                  className={`inv-use-item ${selectedInvItem?.id === item.id ? 'inv-use-item--selected' : ''}`}
-                  onClick={() => setSelectedInvItem(item)}
-                >
-                  <div className="inv-use-item-info">
-                    <span className="inv-use-item-name">{item.name}</span>
-                    <span className="inv-use-item-stock">{t('currentStock')}: <strong>{item.quantity}</strong> {t('skeinCount')}</span>
-                    {item.purchase_price && <span className="inv-use-item-price">💰 {item.purchase_price}</span>}
-                  </div>
-                  {selectedInvItem?.id === item.id && <span className="inv-use-check">✓</span>}
-                </button>
-              ))}
-            </div>
-
-            {selectedInvItem && (
-              <div className="inv-use-skeins">
-                <span className="inv-use-skeins-label">{t('skeinsToUse')}</span>
-                <div className="inv-qty-row">
-                  <button className="inv-qty-btn" onClick={() => setSkeinsToUse(s => Math.max(1, s - 1))}><Minus size={14} /></button>
-                  <span className="inv-qty-value">{skeinsToUse}<span className="inv-qty-unit">{t('skeinCount')}</span></span>
-                  <button className="inv-qty-btn" onClick={() => setSkeinsToUse(s => Math.min(selectedInvItem.quantity, s + 1))}><Plus size={14} /></button>
-                </div>
-                {skeinsToUse > 0 && (
-                  <p className="inv-use-remaining">
-                    → {Math.max(0, selectedInvItem.quantity - skeinsToUse)} {t('skeinCount')} {t('currentStock').toLowerCase()}
-                  </p>
-                )}
-              </div>
-            )}
-
-            <div className="inv-use-footer">
-              <button className="inv-modal-cancel" onClick={handleInventorySkip}>{t('noInventoryItem')}</button>
-              <button className="inv-modal-save" onClick={handleInventoryConfirm}>
-                {t('startProject')}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {feedbackMode && (
+      {feedback && (
         <FeedbackModal
-          mode={feedbackMode}
-          feedbackList={feedbackMode === 'view' ? (feedbackSession?.feedback || []) : []}
-          onSubmit={handleFeedbackSubmit}
-          onSkip={handleFeedbackSkip}
-          onClose={() => { setFeedbackMode(null); setFeedbackSession(null); }}
-          loading={loading}
+          mode={feedback.mode}
+          feedbackList={feedback.session.feedback}
+          recipeId={recipe.id}
+          sessionId={feedback.session.id}
+          onSaved={onUpdated}
+          onClose={() => setFeedback(null)}
         />
       )}
 
@@ -628,8 +437,6 @@ export default function ProjectStatus({ recipe, onUpdated, enableExternalControl
     </>
   );
 
-  if (controlsOnly) return modals;
-
   return (
     <div className="project-status">
 
@@ -642,16 +449,17 @@ export default function ProjectStatus({ recipe, onUpdated, enableExternalControl
         </span>
 
         {status === 'none' || status === 'finished' ? (
-          <button className="ps-btn ps-btn--start" onClick={handleStartClick} disabled={loading}>
+          <button className="ps-btn ps-btn--start" onClick={onStart} disabled={loading}>
             <Play size={15} /> {t('startProject')}
           </button>
         ) : (
-          <button className="ps-btn ps-btn--finish" onClick={handleFinish} disabled={loading}>
+          <button className="ps-btn ps-btn--finish" onClick={handleFinish} disabled={loading || ambiguousProject || (!isAdmin && activeSession?.user_id !== user?.id)}>
             <CheckCircle size={15} /> {t('finishProject')}
           </button>
         )}
       </div>
 
+      {ambiguousProject && <p>{t('projectChooseProject')}</p>}
       {/* ── Active session yarn + start time ──────────────────────── */}
       {status === 'active' && (
         <div className="ps-active-info">
@@ -699,7 +507,7 @@ export default function ProjectStatus({ recipe, onUpdated, enableExternalControl
         <div className="ps-history">
           {sessions.map((s, i) => {
             const dur = s.finished_at
-              ? (new Date(s.finished_at) - new Date(s.started_at)) / 1000
+              ? (projectDate(s.finished_at) - projectDate(s.started_at)) / 1000
               : null;
             return (
               <div
@@ -718,6 +526,7 @@ export default function ProjectStatus({ recipe, onUpdated, enableExternalControl
                   )}
                   <button
                     className="ps-session-settings"
+                    disabled={!isAdmin && s.user_id !== user?.id}
                     onClick={e => { e.stopPropagation(); setEditingSession(s); }}
                     title={t('editProjectSession')}
                     aria-label={t('editProjectSession')}

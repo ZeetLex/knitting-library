@@ -353,7 +353,7 @@
 
 .kt-counter-row {
   display: grid;
-  grid-template-columns: 56px minmax(0, 1fr) 56px 40px;
+  grid-template-columns: 56px minmax(0, 1fr) 56px 44px 44px;
   align-items: stretch;
   min-height: 72px;
   overflow: hidden;
@@ -418,6 +418,7 @@
   white-space: nowrap;
 }
 
+.kt-counter-row-reset,
 .kt-counter-row-delete {
   display: grid;
   place-items: center;
@@ -429,6 +430,10 @@
   -webkit-tap-highlight-color: transparent;
   transition: color 0.14s ease, background 0.14s ease;
 }
+
+.kt-counter-row-reset:disabled { cursor: default; opacity: 0.35; }
+.kt-counter-row-reset:hover:not(:disabled),
+.kt-counter-row-reset:focus-visible { color: var(--accent); }
 
 .kt-counter-row-delete:hover,
 .kt-counter-row-delete:focus-visible {
@@ -720,6 +725,8 @@
 
 .kt-modal-count-badge {
   display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
   margin: 10px 14px 0;
   padding: 5px 10px;
   border-radius: 999px;
@@ -805,11 +812,271 @@
   }
 
   .kt-counter-row {
-    grid-template-columns: 48px minmax(0, 1fr) 48px 36px;
+    grid-template-columns: 44px minmax(0, 1fr) 44px 44px 44px;
     min-height: 64px;
   }
 
   .kt-counter-row-value {
     font-size: 26px;
   }
+}
+
+/* The project workspace uses the same tools as an in-page section. */
+.kt-panel.kt-panel--embedded {
+  position: relative; inset: auto; z-index: auto; width: 100%; min-width: 0;
+  transform: none; transition: none; border-radius: var(--radius);
+  background: var(--card-bg); box-shadow: var(--shadow-sm); backdrop-filter: none;
+}
+.kt-panel--embedded::before { display: none; }
+.kt-panel--embedded .kt-body { overflow: visible; }
+.kt-panel--embedded .kt-close { min-width: 44px; min-height: 44px; }
+
+/* ── Recipe and global tools: a calm floating sheet ─────────────────────────
+   Phones: rises from the bottom, only as tall as its content, so the pattern
+   stays visible above it. Larger screens: floats at the right edge. */
+.kt-panel.kt-panel--sheet {
+  top: max(16px, env(safe-area-inset-top, 0px));
+  right: max(16px, env(safe-area-inset-right, 0px));
+  bottom: max(16px, env(safe-area-inset-bottom, 0px));
+  width: min(420px, calc(100vw - 32px));
+  border: 1px solid var(--border);
+  border-radius: 26px;
+  background: var(--card-bg);
+  box-shadow: 0 24px 70px rgba(26, 26, 46, .28);
+  transform: translateX(calc(100% + 40px));
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+.kt-panel--sheet::before { display: none; }
+.kt-panel--sheet.kt-panel--open { transform: none; }
+[data-theme="dark"] .kt-panel--sheet { color-scheme: dark; }
+
+.kt-panel--sheet .kt-panel-header {
+  padding: 18px 16px 12px 20px;
+  border-bottom: 0;
+  background: transparent;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+.kt-panel--sheet .kt-panel-title {
+  gap: 12px;
+  color: var(--text-primary);
+  font: 700 21px/1.2 'Playfair Display', serif;
+  letter-spacing: 0;
+  text-transform: none;
+}
+.kt-panel--sheet .kt-panel-title svg {
+  box-sizing: content-box;
+  flex-shrink: 0;
+  padding: 9px;
+  border-radius: 50%;
+  background: var(--accent-muted);
+  color: var(--accent);
+}
+.kt-panel--sheet .kt-close {
+  width: 40px;
+  height: 40px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--bg-secondary);
+}
+
+/* Main tabs: a soft segmented pill. */
+.kt-panel--sheet .kt-tabs {
+  gap: 4px;
+  margin: 0 16px;
+  padding: 4px;
+  border: 0;
+  border-radius: 16px;
+  background: var(--bg-secondary);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+.kt-panel--sheet .kt-tab {
+  min-height: 42px;
+  flex-direction: row;
+  gap: 6px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 12px;
+  color: var(--text-secondary);
+  font: 700 13px 'DM Sans', sans-serif;
+  transition: background .15s, color .15s, box-shadow .15s;
+}
+.kt-panel--sheet .kt-tab svg { flex-shrink: 0; }
+.kt-panel--sheet .kt-tab--active {
+  background: var(--card-bg);
+  color: var(--accent);
+  box-shadow: 0 2px 10px rgba(26, 26, 46, .10);
+}
+.kt-panel--sheet .kt-tab--active::after { display: none; }
+
+.kt-panel--sheet .kt-tool { gap: 18px; padding: 16px 16px calc(20px + env(safe-area-inset-bottom, 0px)); }
+
+/* Counter sub-modes: lighter chips so they read as a second level. */
+.kt-panel--sheet .kt-submodes {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+.kt-panel--sheet .kt-submode {
+  min-height: 34px;
+  padding: 0 16px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 700;
+}
+.kt-panel--sheet .kt-submode--active {
+  border-color: transparent;
+  background: var(--accent-muted);
+  color: var(--accent);
+  box-shadow: none;
+}
+
+/* Round counter */
+.kt-panel--sheet .kt-counter-stage {
+  grid-template-columns: 64px minmax(0, 1fr) 64px;
+  gap: 14px;
+  padding-top: 0;
+}
+.kt-panel--sheet .kt-counter-side {
+  align-self: center;
+  width: 64px;
+  height: 64px;
+  min-height: 0;
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  background: var(--card-bg);
+  box-shadow: var(--shadow-sm);
+}
+.kt-panel--sheet .kt-counter-side svg { width: 26px; height: 26px; }
+.kt-panel--sheet .kt-counter-side:last-child {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: #fff;
+  box-shadow: 0 8px 20px color-mix(in srgb, var(--accent) 35%, transparent);
+}
+.kt-panel--sheet .kt-counter-side:disabled { opacity: .4; box-shadow: none; }
+.kt-panel--sheet .kt-counter-center {
+  min-height: 150px;
+  gap: 8px;
+  padding: 14px 10px;
+  border: 1px solid color-mix(in srgb, var(--accent) 30%, var(--border));
+  border-radius: 28px;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 6%, var(--card-bg)), var(--card-bg));
+}
+.kt-panel--sheet .kt-counter-number { font-size: 68px; font-weight: 700; }
+.kt-panel--sheet .kt-counter-help { max-width: 170px; font-size: 12px; font-weight: 600; line-height: 1.35; }
+
+.kt-panel--sheet .kt-counter-bottom { grid-template-columns: 1fr 1fr; gap: 10px; }
+.kt-panel--sheet .kt-completed-box {
+  grid-column: 1 / -1;
+  min-height: 52px;
+  flex-direction: row;
+  justify-content: center;
+  gap: 10px;
+  border: 0;
+  border-radius: 16px;
+  background: var(--bg-secondary);
+}
+.kt-panel--sheet .kt-completed-box { align-items: baseline; padding-top: 12px; }
+.kt-panel--sheet .kt-completed-box span { font: 700 24px/1 'DM Sans', sans-serif; }
+.kt-panel--sheet .kt-completed-box small { font-size: 13px; font-weight: 600; }
+.kt-panel--sheet .kt-btn { min-height: 46px; border-radius: 14px; font: 700 14px 'DM Sans', sans-serif; }
+.kt-panel--sheet .kt-btn--ghost { background: var(--card-bg); color: var(--text-primary); }
+
+/* Saved checkpoints */
+.kt-panel--sheet .kt-saves-section { gap: 10px; padding-top: 4px; border-top: 0; }
+.kt-panel--sheet .kt-saves-title { margin: 0; font: 700 16px 'Playfair Display', serif; color: var(--text-primary); }
+.kt-panel--sheet .kt-saves-empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin: 0;
+  padding: 16px;
+  border: 1px dashed var(--border);
+  border-radius: 16px;
+  font-weight: 600;
+}
+.kt-panel--sheet .kt-save-card { border-radius: 16px; background: var(--card-bg); box-shadow: var(--shadow-sm); }
+.kt-panel--sheet .kt-save-card-main { gap: 12px; min-height: 62px; padding: 9px 12px; }
+.kt-panel--sheet .kt-save-count {
+  min-height: 44px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--accent-muted);
+  color: var(--accent);
+  font: 700 18px 'Playfair Display', serif;
+}
+.kt-panel--sheet .kt-save-copy strong { font-size: 15px; font-weight: 700; }
+.kt-panel--sheet .kt-save-copy small {
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 600;
+  text-transform: none;
+}
+
+/* Named counters */
+.kt-panel--sheet .kt-counter-row { border-width: 1px; border-radius: 18px; }
+.kt-panel--sheet .kt-counter-row-value { font: 700 28px 'Playfair Display', serif; }
+.kt-panel--sheet .kt-counters-empty { border-radius: 16px; background: var(--bg-secondary); border: 0; }
+.kt-panel--sheet .kt-counter-add { border-radius: 14px; }
+
+/* Increase / decrease and notes */
+.kt-panel--sheet .kt-field input { border-width: 1px; border-radius: 12px; font-weight: 600; }
+.kt-panel--sheet .kt-field input:focus,
+.kt-panel--sheet .kt-note-sheet:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-muted); }
+.kt-panel--sheet .kt-calc-result { border: 0; border-radius: 16px; background: var(--accent-muted); }
+.kt-panel--sheet .kt-calc-help { border-top: 0; padding-top: 0; }
+.kt-panel--sheet .kt-note-sheet {
+  min-height: min(40dvh, 380px);
+  border-width: 1px;
+  border-radius: 16px;
+  background: var(--input-bg);
+}
+.kt-panel--sheet :is(.kt-tab, .kt-submode, .kt-btn, .kt-counter-side, .kt-counter-center, .kt-close):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+@media (max-width: 640px) {
+  .kt-panel.kt-panel--sheet {
+    top: auto;
+    left: max(12px, env(safe-area-inset-left, 0px));
+    right: max(12px, env(safe-area-inset-right, 0px));
+    bottom: max(12px, env(safe-area-inset-bottom, 0px));
+    width: auto;
+    height: min(640px, calc(100dvh - 24px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)));
+    border-radius: 28px;
+    transform: translateY(calc(100% + 40px));
+  }
+  .kt-panel--sheet.kt-panel--open { transform: none; }
+  .kt-panel--sheet .kt-panel-header { position: relative; padding-top: 22px; }
+  .kt-panel--sheet .kt-panel-header::before {
+    content: '';
+    position: absolute;
+    top: 8px;
+    left: 50%;
+    width: 40px;
+    height: 4px;
+    margin-left: -20px;
+    border-radius: 4px;
+    background: var(--border);
+  }
+  .kt-panel--sheet .kt-tool { padding-bottom: 20px; }
+}
+@media (max-width: 359px) {
+  .kt-panel--sheet .kt-tab svg { display: none; }
+  .kt-panel--sheet .kt-counter-stage { grid-template-columns: 52px minmax(0, 1fr) 52px; gap: 10px; }
+  .kt-panel--sheet .kt-counter-side { width: 52px; height: 52px; }
+  .kt-panel--sheet .kt-counter-number { font-size: 56px; }
+  .kt-panel--sheet .kt-counter-help { font-size: 11px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .kt-panel.kt-panel--sheet { transition: none; }
 }
