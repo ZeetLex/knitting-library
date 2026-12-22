@@ -437,8 +437,8 @@ def _image_file_for_recipe(recipe_id: str, filename: str) -> tuple[Path, str]:
     safe_name = Path(filename).name
     if not safe_name or Path(safe_name).suffix.lower() not in IMAGE_EXTS:
         raise HTTPException(status_code=400, detail="Invalid image filename")
-    path = DATA_DIR / recipe_id / safe_name
-    if not path.exists() or not path.is_file():
+    path = resolve_direct_child(_recipe_file_directory(recipe_id), safe_name)
+    if path is None or not path.is_file():
         raise HTTPException(status_code=404, detail="Image not found")
     return path, safe_name
 
@@ -536,7 +536,11 @@ def convert_images_to_pdf(recipe_id: str, current_user: dict = Depends(get_curre
     lock_acquired = False
     conversion_started = False
     backup_dir = None
-    recipe_dir = DATA_DIR / recipe_id
+    try:
+        recipe_dir = _recipe_file_directory(recipe_id)
+    except HTTPException:
+        conn.close()
+        raise
     try:
         lock_acquired = IMAGE_PDF_CONVERSION_LOCK.acquire(blocking=False)
         if not lock_acquired:
@@ -613,7 +617,7 @@ def finalize_recipe_upload(recipe_id: str, background_tasks: BackgroundTasks, cu
         row = conn.execute("SELECT file_type FROM recipes WHERE id=?", (recipe_id,)).fetchone()
         if not row or row["file_type"] != "images":
             return {"queued": False}
-        if (DATA_DIR / recipe_id / "recipe.pdf").is_file():
+        if (_recipe_file_directory(recipe_id) / "recipe.pdf").is_file():
             return {"queued": False}
     finally:
         conn.close()
@@ -654,8 +658,8 @@ def set_thumbnail(recipe_id: str, data: dict = Body(...), current_user: dict = D
     source   = data.get("source", "")   # "pdf_page" or "image"
     filename = Path(data.get("filename", "")).name  # sanitise — strip any path traversal
 
-    recipe_dir = DATA_DIR / recipe_id
-    src_path = recipe_dir / filename
+    recipe_dir = _recipe_file_directory(recipe_id)
+    src_path = resolve_direct_child(recipe_dir, filename)
     page_data = None
     if source == "pdf_page":
         page_data = _read_pdf_page_bytes(recipe_dir, filename)
@@ -663,7 +667,7 @@ def set_thumbnail(recipe_id: str, data: dict = Body(...), current_user: dict = D
     # Validate: file must exist in the recipe dir
     if source == "pdf_page" and page_data is None:
         raise HTTPException(status_code=400, detail="File not found in this recipe")
-    if source != "pdf_page" and (not src_path.exists() or not src_path.is_file()):
+    if source != "pdf_page" and (src_path is None or not src_path.is_file()):
         raise HTTPException(status_code=400, detail="File not found in this recipe")
 
     # For PDF pages, filename must match page-NNN.jpg pattern
@@ -714,20 +718,15 @@ def set_image_order(recipe_id: str, data: dict = Body(...), current_user: dict =
     conn.execute("UPDATE recipes SET image_order=? WHERE id=?", (json.dumps(order), recipe_id))
     conn.commit()
     conn.close()
-    pdf_invalidated = _invalidate_generated_pdf(DATA_DIR / recipe_id)
+    pdf_invalidated = _invalidate_generated_pdf(_recipe_file_directory(recipe_id))
     return {"status": "ok", "order": order, "pdf_invalidated": pdf_invalidated}
 
 
 @_serialized_recipe_source_mutation
 def delete_recipe_image(recipe_id: str, filename: str, current_user: dict = Depends(get_current_user)):
     """Delete a single image from an image-type recipe, update order, clear annotations, regenerate thumbnail."""
-    safe_name = Path(filename).name  # strip any path traversal
-    if not safe_name or Path(safe_name).suffix.lower() not in IMAGE_EXTS:
-        raise HTTPException(status_code=400, detail="Invalid image filename")
-
-    img_path = DATA_DIR / recipe_id / safe_name
-    if not img_path.exists():
-        raise HTTPException(status_code=404, detail="Image not found")
+    img_path, safe_name = _image_file_for_recipe(recipe_id, filename)
+    recipe_dir = img_path.parent
 
     conn = get_db()
     recipe = conn.execute("SELECT * FROM recipes WHERE id=?", (recipe_id,)).fetchone()
@@ -741,7 +740,7 @@ def delete_recipe_image(recipe_id: str, filename: str, current_user: dict = Depe
 
     # Delete the image file
     img_path.unlink(missing_ok=True)
-    pdf_invalidated = _invalidate_generated_pdf(DATA_DIR / recipe_id)
+    pdf_invalidated = _invalidate_generated_pdf(recipe_dir)
 
     # Remove from image_order if present
     image_order_json = recipe["image_order"] or ""
@@ -757,7 +756,6 @@ def delete_recipe_image(recipe_id: str, filename: str, current_user: dict = Depe
     conn.execute("DELETE FROM annotations WHERE recipe_id=? AND page_key=?", (recipe_id, safe_name))
 
     # Regenerate thumbnail from whatever images remain
-    recipe_dir = DATA_DIR / recipe_id
     thumb = _generate_thumbnail(recipe_dir, "images")
     new_version = None
     if thumb:
@@ -785,7 +783,7 @@ def _commit_added_images(recipe_id: str, uploads: list[tuple[str, str, bytes]], 
             if recipe["file_type"] != "images":
                 raise HTTPException(status_code=400, detail="Recipe is not an image-type recipe")
 
-            recipe_dir = DATA_DIR / recipe_id
+            recipe_dir = _recipe_file_directory(recipe_id)
             existing_order: list = []
             if recipe.get("image_order"):
                 try:
@@ -858,12 +856,8 @@ def rotate_image(recipe_id: str, data: dict = Body(...), current_user: dict = De
     filename  = Path(data.get("filename", "")).name   # strip any path traversal
     direction = data.get("direction", "cw")           # "cw" or "ccw"
 
-    if not filename or Path(filename).suffix.lower() not in IMAGE_EXTS:
-        raise HTTPException(status_code=400, detail="Invalid image filename")
-
-    img_path = DATA_DIR / recipe_id / filename
-    if not img_path.exists():
-        raise HTTPException(status_code=404, detail="Image not found")
+    img_path, filename = _image_file_for_recipe(recipe_id, filename)
+    recipe_dir = img_path.parent
 
     try:
         from PIL import Image as PILImage, ImageOps
@@ -876,7 +870,7 @@ def rotate_image(recipe_id: str, data: dict = Body(...), current_user: dict = De
         else:
             img = img.transpose(PILImage.ROTATE_90)
         img.save(str(img_path), "JPEG", quality=95)
-        pdf_invalidated = _invalidate_generated_pdf(DATA_DIR / recipe_id)
+        pdf_invalidated = _invalidate_generated_pdf(recipe_dir)
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Rotation failed: {e}")
 
@@ -884,7 +878,6 @@ def rotate_image(recipe_id: str, data: dict = Body(...), current_user: dict = De
     # Annotations for this image will be misaligned after rotation — clear them
     conn.execute("DELETE FROM annotations WHERE recipe_id=? AND page_key=?", (recipe_id, filename))
     # Regenerate thumbnail (picks first image alphabetically; harmless if unchanged)
-    recipe_dir = DATA_DIR / recipe_id
     thumb = _generate_thumbnail(recipe_dir, "images")
     new_version = None
     if thumb:
@@ -906,14 +899,8 @@ def crop_recipe_image(recipe_id: str, filename: str, data: dict = Body(...), cur
     points: [[x0,y0],[x1,y1],[x2,y2],[x3,y3]] = TL, TR, BR, BL (in original image pixels).
     """
     import math
-    filename = Path(filename).name  # strip any path traversal
-
-    if not filename or Path(filename).suffix.lower() not in IMAGE_EXTS:
-        raise HTTPException(status_code=400, detail="Invalid image filename")
-
-    img_path = DATA_DIR / recipe_id / filename
-    if not img_path.exists():
-        raise HTTPException(status_code=404, detail="Image not found")
+    img_path, filename = _image_file_for_recipe(recipe_id, filename)
+    recipe_dir = img_path.parent
 
     points = data.get("points", [])
     if len(points) != 4:
@@ -945,7 +932,7 @@ def crop_recipe_image(recipe_id: str, filename: str, data: dict = Body(...), cur
         quad_data = (tl[0], tl[1], bl[0], bl[1], br[0], br[1], tr[0], tr[1])
         result = img.transform((out_w, out_h), PILImage.QUAD, quad_data, PILImage.BICUBIC)
         result.save(str(img_path), "JPEG", quality=95)
-        pdf_invalidated = _invalidate_generated_pdf(DATA_DIR / recipe_id)
+        pdf_invalidated = _invalidate_generated_pdf(recipe_dir)
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Crop failed: {e}")
 
@@ -953,7 +940,6 @@ def crop_recipe_image(recipe_id: str, filename: str, data: dict = Body(...), cur
     # Annotations for this image will be misaligned after crop — clear them
     conn.execute("DELETE FROM annotations WHERE recipe_id=? AND page_key=?", (recipe_id, filename))
     # Regenerate thumbnail
-    recipe_dir = DATA_DIR / recipe_id
     thumb = _generate_thumbnail(recipe_dir, "images")
     new_version = None
     if thumb:
@@ -988,7 +974,7 @@ def adjust_recipe_image(recipe_id: str, filename: str, data: dict = Body(...), c
 
     try:
         from PIL import Image as PILImage, ImageOps, ImageEnhance
-        originals_dir = DATA_DIR / recipe_id / ".originals"
+        originals_dir = img_path.parent / ".originals"
         originals_dir.mkdir(exist_ok=True)
         backup_path = originals_dir / safe_name
         if not backup_path.exists():
@@ -1015,7 +1001,7 @@ def adjust_recipe_image(recipe_id: str, filename: str, data: dict = Body(...), c
             table = [max(0, min(255, int(((i / 255) ** inv) * 255))) for i in range(256)]
             img = img.point(table * 3)
         img.save(str(img_path), "JPEG", quality=95)
-        pdf_invalidated = _invalidate_generated_pdf(DATA_DIR / recipe_id)
+        pdf_invalidated = _invalidate_generated_pdf(img_path.parent)
     except Exception as e:
         conn.close()
         raise HTTPException(status_code=500, detail=f"Image adjustment failed: {e}")
@@ -1030,14 +1016,14 @@ def adjust_recipe_image(recipe_id: str, filename: str, data: dict = Body(...), c
 def restore_original_recipe_image(recipe_id: str, filename: str, current_user: dict = Depends(get_current_user)):
     """Restore an image from the original backup created by quality adjustments."""
     img_path, safe_name = _image_file_for_recipe(recipe_id, filename)
-    backup_path = DATA_DIR / recipe_id / ".originals" / safe_name
+    backup_path = img_path.parent / ".originals" / safe_name
     if not backup_path.exists():
         raise HTTPException(status_code=404, detail="Original backup not found")
     conn = get_db()
     try:
         _ensure_image_recipe(recipe_id, conn)
         shutil.copy2(backup_path, img_path)
-        pdf_invalidated = _invalidate_generated_pdf(DATA_DIR / recipe_id)
+        pdf_invalidated = _invalidate_generated_pdf(img_path.parent)
         new_version = _bump_recipe_thumbnail(conn, recipe_id)
         conn.commit()
     finally:

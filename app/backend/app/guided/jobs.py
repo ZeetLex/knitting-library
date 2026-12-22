@@ -18,6 +18,7 @@ from app.ai import endpoints
 from app.ai import chatgpt_connection
 from app.ai.chatgpt_protocol import ChatGPTError
 from app.core.foundation import DATA_DIR, get_db
+from app.core.paths import resolve_direct_child
 from app.guide_builder import ai
 from app.guide_builder.pipeline import BuildCancelled, build_guide
 
@@ -52,10 +53,13 @@ def recipe_sources(recipe_id):
         conn.close()
     if not recipe:
         raise HTTPException(404, "Pattern not found")
-    directory = DATA_DIR / recipe_id
+    directory = resolve_direct_child(DATA_DIR, recipe_id)
+    if directory is None:
+        raise HTTPException(404, "Pattern not found")
     with IMAGE_PDF_CONVERSION_LOCK:
-        paths = [directory / n for n in recipe["images"]] if recipe["file_type"] == "images" else [directory / "recipe.pdf"]
-        if not paths or not all(p.is_file() and p.resolve().is_relative_to(directory.resolve()) for p in paths):
+        names = recipe["images"] if recipe["file_type"] == "images" else ["recipe.pdf"]
+        paths = [resolve_direct_child(directory, n) for n in names]
+        if not paths or not all(p is not None and p.is_file() for p in paths):
             raise HTTPException(400, "Pattern source files are unavailable")
         digest = hashlib.sha256()
         for p in paths:

@@ -101,6 +101,18 @@ class DeploymentPathTests(unittest.TestCase):
             self.assertIsNone(resolve_within(recipe, Path()))
             self.assertIsNone(resolve_within(recipe, root / 'other' / 'photo.jpg'))
             self.assertEqual(resolve_within(recipe, 'nested/photo.jpg'), recipe / 'nested' / 'photo.jpg')
+            for name in ('', '..', 'pattern.', 'pattern ', 'a\\b', 'c:d', 'nul\0byte'):
+                self.assertIsNone(resolve_direct_child(root, name), name)
+            self.assertIsNone(resolve_within(recipe, '../mønster-2/photo.jpg'))
+            try:
+                (root / 'alias').symlink_to(recipe, target_is_directory=True)
+                (recipe / 'escape').symlink_to(root, target_is_directory=True)
+            except (OSError, NotImplementedError):
+                self.skipTest('symlinks are unavailable')
+            self.assertIsNone(resolve_direct_child(root, 'alias'))
+            self.assertIsNone(resolve_direct_child(recipe, 'escape'))
+            self.assertIsNone(resolve_within(recipe, 'escape/alias'))
+            self.assertEqual(resolve_within(root, 'alias/photo.jpg'), recipe / 'photo.jpg')
 
     def test_defaults_and_blank_values_have_no_import_side_effects(self):
         script = """
@@ -220,6 +232,10 @@ class DeploymentPathTests(unittest.TestCase):
                 assert client.get(image_url).content == image_bytes
                 assert TestClient(app).get(image_url, params={'token': token}).content == image_bytes
                 assert client.get(f'/api/recipes/{recipe_id}/thumbnail').status_code == 200
+                for url in ('/api/recipes/%2E%2E/images/pattern.png', '/api/recipes/%2E%2E/thumbnail',
+                            '/api/import/check-duplicate/%2E%2E'):
+                    assert client.get(url).status_code == 404, url
+                assert client.post('/api/import/confirm/%2E%2E', json={'title': 'x'}).status_code == 404
 
                 log_output = io.StringIO()
                 access_log = logging.getLogger('uvicorn.access')

@@ -11,6 +11,7 @@ from app.core.mail import (
 from app.auth.service import get_current_user, require_admin, _verify_token_param
 import threading
 from app.recipes.files import IMAGE_PDF_CONVERSION_LOCK, convert_images_to_pdf, _pdf_is_app_generated
+from app.core.paths import resolve_direct_child
 
 def list_users(admin: dict = Depends(require_admin)):
     conn = get_db()
@@ -636,29 +637,33 @@ def _run_pdf_migration_job(job_id: str, admin_user: dict) -> None:
             )
             conn.commit()
 
-            recipe_dir = DATA_DIR / recipe_id
-            pdf_path = recipe_dir / "recipe.pdf"
-            # Hold the lock across the check-and-convert so nothing else can
-            # create/replace recipe.pdf between the check and the conversion.
-            # convert_images_to_pdf re-acquires the same RLock from this same
-            # thread, which is reentrant and therefore never self-blocks.
-            with IMAGE_PDF_CONVERSION_LOCK:
-                if pdf_path.is_file():
-                    if _pdf_is_app_generated(recipe_dir):
-                        skipped_up_to_date += 1
+            recipe_dir = resolve_direct_child(DATA_DIR, recipe_id)
+            if recipe_dir is None:
+                failed += 1
+                results.append({"recipe_id": recipe_id, "title": title, "outcome": "failed", "detail": "Invalid recipe folder name"})
+            else:
+                pdf_path = recipe_dir / "recipe.pdf"
+                # Hold the lock across the check-and-convert so nothing else can
+                # create/replace recipe.pdf between the check and the conversion.
+                # convert_images_to_pdf re-acquires the same RLock from this same
+                # thread, which is reentrant and therefore never self-blocks.
+                with IMAGE_PDF_CONVERSION_LOCK:
+                    if pdf_path.is_file():
+                        if _pdf_is_app_generated(recipe_dir):
+                            skipped_up_to_date += 1
+                        else:
+                            skipped_manual_pdf += 1
+                            results.append({"recipe_id": recipe_id, "title": title, "outcome": "manual_pdf", "detail": ""})
                     else:
-                        skipped_manual_pdf += 1
-                        results.append({"recipe_id": recipe_id, "title": title, "outcome": "manual_pdf", "detail": ""})
-                else:
-                    try:
-                        convert_images_to_pdf(recipe_id, admin_user)
-                        converted += 1
-                    except HTTPException as exc:
-                        failed += 1
-                        results.append({"recipe_id": recipe_id, "title": title, "outcome": "failed", "detail": str(exc.detail)})
-                    except Exception as exc:
-                        failed += 1
-                        results.append({"recipe_id": recipe_id, "title": title, "outcome": "failed", "detail": str(exc)})
+                        try:
+                            convert_images_to_pdf(recipe_id, admin_user)
+                            converted += 1
+                        except HTTPException as exc:
+                            failed += 1
+                            results.append({"recipe_id": recipe_id, "title": title, "outcome": "failed", "detail": str(exc.detail)})
+                        except Exception as exc:
+                            failed += 1
+                            results.append({"recipe_id": recipe_id, "title": title, "outcome": "failed", "detail": str(exc)})
 
             conn.execute(
                 """UPDATE recipe_pdf_migration_jobs

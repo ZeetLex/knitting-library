@@ -22,32 +22,39 @@ DB_PATH = DATA_ROOT / "recipes.db"
 BRANDING_DIR = DATA_ROOT / "branding"
 
 
+def _contained_path(directory: Path, relative: str) -> Path | None:
+    """Normalize a path under a trusted directory and prove it stays inside it.
+
+    os.path.realpath plus a prefix check is the containment pattern static
+    analysers recognise; it also follows symlinks like Path.resolve().
+    """
+    try:
+        base = os.path.realpath(directory)
+        candidate = os.path.join(base, relative)
+        resolved = os.path.realpath(candidate)
+    except (OSError, ValueError):
+        return None
+    if not resolved.startswith(base + os.sep):
+        return None
+    return Path(resolved)
+
+
 def resolve_within(directory: Path, relative_path: str | Path) -> Path | None:
     """Resolve a relative path to a strict descendant of a trusted directory."""
     relative = Path(relative_path)
-    if relative.anchor or ".." in relative.parts:
+    if relative.anchor or ".." in relative.parts or not relative.parts:
         return None
-    try:
-        base = directory.resolve()
-        candidate = (base / relative).resolve()
-    except (OSError, RuntimeError, ValueError):
-        return None
-    if candidate == base or not candidate.is_relative_to(base):
-        return None
-    return candidate
+    return _contained_path(directory, str(relative))
 
 
 def resolve_direct_child(directory: Path, name: str) -> Path | None:
     """Resolve one storage name, rejecting aliases to other entries."""
-    if not name or name.endswith((".", " ")) or any(char in name for char in "/\\:"):
+    if not isinstance(name, str) or not name or name.endswith((".", " ")) or any(char in name for char in "/\\:\0"):
         return None
-    try:
-        child = directory.resolve() / name
-        if child.resolve() == child:
-            return child
-    except (OSError, RuntimeError, ValueError):
+    child = _contained_path(directory, name)
+    if child is None or child.parent != Path(os.path.realpath(directory)) or child.name != name:
         return None
-    return None
+    return child
 
 
 def ensure_data_directories() -> None:

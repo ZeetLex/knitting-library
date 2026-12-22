@@ -51,7 +51,9 @@ def _collect_recipe_image_paths(recipe_id: str, conn, max_pages: int) -> list[Pa
         recipe = _get_recipe_full(recipe_id, conn)
         if not recipe:
             raise HTTPException(status_code=404, detail="Recipe not found")
-        recipe_dir = DATA_DIR / recipe_id
+        recipe_dir = resolve_direct_child(DATA_DIR, recipe_id)
+        if recipe_dir is None:
+            raise HTTPException(status_code=404, detail="Recipe not found")
         if recipe["file_type"] == "pdf":
             pages = _discover_pdf_pages(recipe_dir)
             if not pages and (recipe_dir / "recipe.pdf").exists():
@@ -986,7 +988,11 @@ def _subscription_approval_context(row, cfg, conn, current):
     fingerprint = _source_fingerprint(row["recipe_id"], conn)
     snapshot = _subscription_config(cfg, row["language"])
     recipe = _get_recipe_full(row["recipe_id"], conn)
-    page_count = len(recipe.get("images", [])) if recipe["file_type"] == "images" else len(_discover_pdf_pages(DATA_DIR / row["recipe_id"]))
+    if recipe["file_type"] == "images":
+        page_count = len(recipe.get("images", []))
+    else:
+        recipe_dir = resolve_direct_child(DATA_DIR, row["recipe_id"])
+        page_count = len(_discover_pdf_pages(recipe_dir)) if recipe_dir is not None else 0
     page_count = min(page_count, int(_clamped_float(cfg.get("ai_max_pages"), 8, 1, 30)))
     token = hashlib.sha256(json.dumps([fingerprint, snapshot, current["connection_id"], page_count]).encode()).hexdigest()
     return {"approval_token": token, "requested_pages": page_count, "model": cfg.get("ai_chatgpt_model", ""),

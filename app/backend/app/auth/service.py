@@ -462,7 +462,7 @@ def _complete_2fa_login(challenge: str, code: str, request: Request):
         raise HTTPException(status_code=400, detail="challenge_token and code required")
     conn = get_db()
     row  = conn.execute(
-        "SELECT u.*, s.expires_at FROM users u JOIN sessions s ON u.id=s.user_id "
+        "SELECT u.*, s.expires_at, s.token AS session_token FROM users u JOIN sessions s ON u.id=s.user_id "
         "WHERE s.token=? AND s.is_challenge=1",
         (challenge,)
     ).fetchone()
@@ -496,8 +496,10 @@ def _complete_2fa_login(challenge: str, code: str, request: Request):
     if not updated.rowcount:
         raise HTTPException(status_code=401, detail="Invalid or expired challenge")
     _auth_ok(request, row["username"])
-    response = JSONResponse({"token": challenge, "user": _user_dict(dict(row))})
-    _set_auth_cookies(response, challenge, request)
+    # Use the token as stored by the server, not the client's copy of it.
+    session_token = row["session_token"]
+    response = JSONResponse({"token": session_token, "user": _user_dict(dict(row))})
+    _set_auth_cookies(response, session_token, request)
     return response
 
 # ── GitHub release notes ──────────────────────────────────────────────────────

@@ -3,8 +3,16 @@ from app.core.foundation import *
 from app.auth.service import get_current_user, require_admin, _verify_token_param
 from app.core.paths import resolve_direct_child, resolve_within
 
+def _review_session_dir(recipe_id: str, session_id: str) -> Path | None:
+    recipe_dir = resolve_direct_child(DATA_DIR, recipe_id)
+    asset_dir = resolve_direct_child(recipe_dir, "review_assets") if recipe_dir is not None else None
+    return resolve_direct_child(asset_dir, session_id) if asset_dir is not None else None
+
+
 def _review_asset_dir(recipe_id: str, session_id: str) -> Path:
-    path = DATA_DIR / recipe_id / "review_assets" / session_id
+    path = _review_session_dir(recipe_id, session_id)
+    if path is None:
+        raise HTTPException(status_code=404, detail="Recipe not found")
     path.mkdir(parents=True, exist_ok=True)
     return path
 
@@ -284,8 +292,8 @@ async def _create_review_session_from_ai_pages(
 
 
 def _delete_review_session_assets(recipe_id: str, session_id: str) -> None:
-    asset_dir = DATA_DIR / recipe_id / "review_assets" / session_id
-    if asset_dir.exists():
+    asset_dir = _review_session_dir(recipe_id, session_id)
+    if asset_dir is not None and asset_dir.is_dir():
         shutil.rmtree(asset_dir, ignore_errors=True)
 
 

@@ -158,14 +158,14 @@ def _get_recipe_full(recipe_id: str, conn, current_user: Optional[dict] = None, 
         "SELECT t.name FROM tags t JOIN recipe_tags rt ON t.id=rt.tag_id WHERE rt.recipe_id=?",
         (recipe_id,)
     ).fetchall()]
-    recipe_dir = DATA_DIR / recipe_id
-    if recipe["file_type"] == "images":
+    recipe_dir = resolve_direct_child(DATA_DIR, recipe_id)
+    if recipe["file_type"] == "images" and recipe_dir is not None:
         recipe["images"] = _source_image_names(recipe_dir, recipe.get("image_order", ""))
     else:
         recipe["images"] = []
     recipe["has_images"] = bool(recipe["images"])
-    recipe["has_pdf"] = (recipe_dir / "recipe.pdf").is_file()
-    recipe["pdf_generated"] = _pdf_is_app_generated(recipe_dir)
+    recipe["has_pdf"] = recipe_dir is not None and (recipe_dir / "recipe.pdf").is_file()
+    recipe["pdf_generated"] = recipe_dir is not None and _pdf_is_app_generated(recipe_dir)
     recipe["preferred_source"] = "pdf" if recipe["has_pdf"] else ("images" if recipe["has_images"] else recipe["file_type"])
     owner_sql, owner_params = _project_owner_filter(current_user, "ps", project_scope)
     sessions = conn.execute(
@@ -204,7 +204,9 @@ def _get_recipe_full(recipe_id: str, conn, current_user: Optional[dict] = None, 
 
 
 def _bump_recipe_thumbnail(conn, recipe_id: str) -> Optional[int]:
-    recipe_dir = DATA_DIR / recipe_id
+    recipe_dir = resolve_direct_child(DATA_DIR, recipe_id)
+    if recipe_dir is None:
+        return None
     thumb = _generate_thumbnail(recipe_dir, "images")
     if not thumb:
         return None
@@ -229,7 +231,9 @@ def _source_fingerprint(recipe_id: str, conn) -> str:
         recipe = _get_recipe_full(recipe_id, conn)
         if not recipe:
             raise HTTPException(status_code=404, detail="Recipe not found")
-        recipe_dir = DATA_DIR / recipe_id
+        recipe_dir = resolve_direct_child(DATA_DIR, recipe_id)
+        if recipe_dir is None:
+            raise HTTPException(status_code=404, detail="Recipe not found")
         paths = (
             [recipe_dir / name for name in recipe["images"]]
             if recipe["file_type"] == "images"
@@ -907,8 +911,8 @@ def delete_recipe(recipe_id: str, current_user: dict = Depends(get_current_user)
     _prune_orphan_categories(conn)
     conn.commit()
     conn.close()
-    recipe_dir = DATA_DIR / recipe_id
-    if recipe_dir.exists():
+    recipe_dir = resolve_direct_child(DATA_DIR, recipe_id)
+    if recipe_dir is not None and recipe_dir.is_dir():
         shutil.rmtree(recipe_dir)
     return {"message": "Recipe deleted"}
 
@@ -1429,12 +1433,14 @@ def import_get_queue(current_user: dict = Depends(get_current_user)):
 
 def import_check_duplicate(recipe_id: str, title: str = "", current_user: dict = Depends(get_current_user)):
     """Check a staged recipe for content/title duplicates before confirming."""
+    recipe_dir = resolve_direct_child(DATA_DIR, recipe_id)
+    if recipe_dir is None:
+        raise HTTPException(status_code=404, detail="Staged recipe not found")
     conn = get_db()
     results = {"content_duplicates": [], "title_duplicates": []}
 
     # Hash the staged files and compare against confirmed recipes
-    recipe_dir = DATA_DIR / recipe_id
-    if recipe_dir.exists():
+    if recipe_dir.is_dir():
         file_data_list = []
         for f in sorted(recipe_dir.iterdir()):
             if f.is_file() and f.name not in ("thumbnail.jpg",) and not f.name.startswith("."):
@@ -1463,8 +1469,10 @@ def import_confirm(recipe_id: str, data: dict, current_user: dict = Depends(get_
     title = data.get("title", "").strip()
     if not title:
         raise HTTPException(status_code=400, detail="Title is required")
+    old_dir = resolve_direct_child(DATA_DIR, recipe_id)
+    if old_dir is None:
+        raise HTTPException(status_code=404, detail="Staged recipe not found")
     conn = get_db()
-    old_dir = DATA_DIR / recipe_id
     new_dir = old_dir
     renamed = False
     try:
